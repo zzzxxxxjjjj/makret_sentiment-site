@@ -1,5 +1,5 @@
 """Focused SH/SZ equity turnover and broad ETF flow recovery."""
-import os,subprocess,sys,json
+import os,subprocess,sys,json,time,math
 from pathlib import Path
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -21,7 +21,7 @@ def amount(target):
    if c in master and r.get("date")==target:
     try:v=float(r["amount"])
     except (ValueError,TypeError):continue
-    if v>=0:values[c]=v
+    if math.isfinite(v) and v>=0:values[c]=v
   if q.error_code!="0":raise ValueError("BaoStock dated batch failed")
   for c,status in master.items():
    if status=="0":
@@ -38,20 +38,45 @@ def amount(target):
   data["series"]=list(series.values());save("akshare-public-inputs.json",data)
   return {"asOf":target,"value":value,"stocks":len(values)}
  finally:bs.logout()
+def amount_worker(target):
+ try:result={"ok":True,**amount(target)}
+ except Exception as e:result={"ok":False,"error":type(e).__name__+": "+str(e)}
+ save("focused-amount-result.json",result)
+ if not result["ok"]:raise SystemExit(1)
 def main():
- target=completed_target(datetime.now(ZoneInfo("Asia/Shanghai")),read("data-freshness.json")["tradingCalendar"])
+ target=os.environ.get("DAILY_TARGET_DATE") or completed_target(datetime.now(ZoneInfo("Asia/Shanghai")),read("data-freshness.json")["tradingCalendar"])
  os.environ["DAILY_TARGET_DATE"]=target;os.environ["DEFER_DASHBOARD_BUILD"]="1"
  status={"targetDate":target,"scope":["market-amount","broad-etf-flow"],"results":{}}
- try:status["results"]["market-amount"]={"ok":True,**amount(target)}
- except Exception as e:status["results"]["market-amount"]={"ok":False,"error":str(e)}
- try:
-  r=subprocess.run([sys.executable,"etf_share_public_recovery.py"],timeout=600)
-  etf=read("public-etf-flow.json")
-  status["results"]["broad-etf-flow"]={"ok":etf.get("asOf")==target,"asOf":etf.get("asOf"),"returncode":r.returncode}
- except subprocess.TimeoutExpired:status["results"]["broad-etf-flow"]={"ok":False,"error":"ETF collector exceeded 10 minutes"}
  save("focused-update-status.json",status)
+ jobs={}
+ for name,command,seconds in [
+  ("market-amount",[sys.executable,__file__,"--amount",target],120),
+  ("broad-etf-flow",[sys.executable,"etf_share_public_recovery.py"],600)]:
+  jobs[name]=(subprocess.Popen(command),time.monotonic()+seconds)
+  status["results"][name]={"ok":False,"state":"running","timeoutSeconds":seconds}
+ save("focused-update-status.json",status)
+ while jobs:
+  for name,(process,deadline) in list(jobs.items()):
+   timedout=process.poll() is None and time.monotonic()>=deadline
+   if timedout:process.kill();process.wait()
+   if process.poll() is None:continue
+   if name=="market-amount":
+    result=read("focused-amount-result.json") if not timedout else {}
+    if result.get("asOf")!=target and result.get("ok"):result={}
+   else:
+    data=read("public-etf-flow.json")
+    point=next((p for s in data.get("series",[]) if s["id"]=="broad-etf-flow" for p in s.get("points",[]) if p["date"]==target),None)
+    result={"ok":point is not None,"asOf":data.get("asOf"),"value":point.get("value") if point else None}
+   if not result:result={"ok":False}
+   result.update(state="completed",returncode=process.returncode,timedOut=timedout)
+   if timedout:result["error"]="Source request exceeded independent time limit; previous data retained"
+   status["results"][name]=result;del jobs[name]
+   save("focused-update-status.json",status);print(name,result,flush=True)
+  if jobs:time.sleep(1)
  for cmd in (["rebuild_saved_page.py","--target",target],["build_static_site.py"]):
-  subprocess.run([sys.executable,*cmd],timeout=300,check=True)
+  subprocess.run([sys.executable,*cmd],timeout=180,check=True)
  print(status,flush=True)
  if not all(r["ok"] for r in status["results"].values()):raise SystemExit(1)
-if __name__=="__main__":main()
+if __name__=="__main__":
+ if len(sys.argv)>1 and sys.argv[1]=="--amount":amount_worker(sys.argv[2])
+ else:main()
