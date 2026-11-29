@@ -12,6 +12,9 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent
 STATE = ROOT / ".daily-cache"
+BATCH_DEADLINE = None
+STAGE_TIMEOUTS = {"etf-shares": 300, "industry-flow": 240, "public": 240, "index-financing": 240}
+
 def read(path):
     try: return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError): return {}
@@ -44,10 +47,15 @@ def run_stage(name, command, target, outputs=()):
     attempts = previous.get("attempts",0) if name=="industry-flow" and previous.get("code")==code else 0
     limit=min(attempts+1,2) if name=="industry-flow" else 2
     while attempts < limit:
+        remaining = BATCH_DEADLINE-time.monotonic() if BATCH_DEADLINE is not None else 600
+        if name not in {"build","page-rebuild"} and remaining < 30:
+            print("Collection budget exhausted; deferring "+name,flush=True)
+            return False
+        timeout = 300 if name in {"build","page-rebuild"} else min(STAGE_TIMEOUTS.get(name,180),max(1,int(remaining)))
         attempts += 1
         print(f"{name}: attempt {attempts}/2", flush=True)
         try:
-            result = subprocess.run([sys.executable, *command], cwd=ROOT, timeout=1800)
+            result = subprocess.run([sys.executable, *command], cwd=ROOT, timeout=timeout)
             ok = result.returncode == 0 and all((ROOT / p).is_file() for p in outputs)
         except subprocess.TimeoutExpired:
             ok = False
@@ -71,6 +79,8 @@ def trading_day(now):
         write(path, calendar)
     return now.date().isoformat() in calendar["dates"]
 def main():
+    global BATCH_DEADLINE
+    BATCH_DEADLINE=time.monotonic()+40*60
     now = datetime.now(ZoneInfo("Asia/Shanghai"))
     from completed_session import completed_target
     target=os.environ.get("DAILY_TARGET_DATE")
