@@ -15,7 +15,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 55
     env:
       TZ: Asia/Shanghai
       PYTHONUNBUFFERED: '1'
@@ -70,7 +70,7 @@ jobs:
         id: update
         if: steps.plan.outputs.run == 'true'
         continue-on-error: true
-        run: python focused_market_refresh.py
+        run: python daily_batch.py
       - uses: actions/cache/save@v4
         if: always() && steps.plan.outputs.run == 'true'
         with:
