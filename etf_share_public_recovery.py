@@ -18,6 +18,12 @@ def constants():
  return out
 def main():
  import akshare as ak
+ import requests
+ original_request=requests.sessions.Session.request
+ def bounded_request(session,method,url,**kwargs):
+  kwargs['timeout']=(8,20)
+  return original_request(session,method,url,**kwargs)
+ requests.sessions.Session.request=bounded_request
  from akshare_request_policy import install
  install()
  target=os.environ.get("DAILY_TARGET_DATE") or completed_target(datetime.now(ZoneInfo("Asia/Shanghai")),read("data-freshness.json")["tradingCalendar"])
@@ -38,10 +44,12 @@ def main():
  from szse_etf_units_refresh import main as szse
  cached=read("szse-etf-dated-units.json")
  available={r["date"] for r in cached.get("rows",[])}
+ status["stage"]="szse-units";save("etf-share-recovery-status.json",status)
  if not set(days)<=available:
   os.environ["ETF_UNITS_START"]=days[0];os.environ["DAILY_TARGET_DATE"]=target;szse();cached=read("szse-etf-dated-units.json")
  for r in cached.get("rows",[]):
   if r["date"] in days:merge_units(r["date"],r["code"],r["shares"],r["name"],"SZSE dated units (份)")
+ status["stage"]="sse-units";save("etf-share-recovery-status.json",status)
  for day in days:
   e=entry(day)
   if sum(c.startswith("5") and p=="SSE dated units (份)" for c,p in e.get("verifiedUnits",{}).items())>500:continue
@@ -56,6 +64,8 @@ def main():
     if code in seen or not finite(units) or float(units)<=0:raise ValueError("Invalid SSE units")
     seen.add(code);merge_units(day,code,float(units),str(r["基金简称"]),"SSE dated units (份)")
   except Exception as exc:status["errors"].append({"source":"SSE","date":day,"error":type(exc).__name__})
+ history["entries"]=[entries[d] for d in sorted(entries)];save("etf-shares-history.json",history)
+ status["stage"]="prices";save("etf-share-recovery-status.json",status)
  config=constants()
  def broad(code):
   label=names.get(code,"")
