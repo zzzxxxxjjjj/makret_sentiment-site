@@ -1,0 +1,67 @@
+name: Publish verified iFind turnover
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/publish-ifind-turnover.yml']
+permissions:
+  contents: write
+concurrency:
+  group: daily-market-update
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      TZ: Asia/Shanghai
+      ENABLE_RQDATA_REFRESH: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip already successful date
+        id: plan
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          now = datetime.now(ZoneInfo('Asia/Shanghai'))
+          p = Path('daily-update-status.json')
+          state = json.loads(p.read_text()) if p.exists() else {}
+          from completed_session import completed_target
+          calendar=json.loads(Path('data-freshness.json').read_text()).get('tradingCalendar',[])
+          target=completed_target(now,calendar)
+          skip=False  # Focused recovery checks its two source dates independently.
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write('DAILY_TARGET_DATE='+target+'\n')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('run=' + str(not skip).lower() + '\n')
+          PY
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -r requirements-daily.txt
+      - name: Fetch and validate market data
+        id: collect
+        continue-on-error: true
+        env:
+          IFIND_REFRESH_TOKEN: ${{ secrets.IFIND_REFRESH_TOKEN }}
+        run: timeout 240 python -u ifind_market_turnover_sync.py
+      - name: Rebuild dashboard
+        run: |
+          python rebuild_saved_page.py --target "$DAILY_TARGET_DATE"
+          python build_static_site.py
+      - name: Publish collected data and retain actual source dates
+        if: always() && steps.plan.outputs.run == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for file in akshare-public-inputs.json ifind-index-turnover.json broad-sentiment-page-cache.json data-freshness.json; do
+            if [ -f "$file" ]; then git add -- "$file"; fi
+          done
+          if [ -f daily-update-status.json ]; then git add -- daily-update-status.json; fi
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m 'Update daily closing data and stage status'
+          git -c rebase.autoStash=true pull --rebase origin main
+          git push origin HEAD:main
+      - if: steps.collect.outcome == 'failure'
+        run: exit 1
