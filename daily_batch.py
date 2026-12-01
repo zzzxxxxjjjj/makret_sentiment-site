@@ -118,6 +118,8 @@ def main():
     tasks=[task for task in tasks if task[0] not in {"macro-monthly","cffex-options"}]
     tasks.sort(key=lambda task: task[0] in {"etf-shares","industry-flow"})
     failures = [name for name, command, outputs in tasks if not run_stage(name, command, target, outputs)]
+    if not run_stage("ifind-market-turnover", ["ifind_market_turnover_sync.py"], target, ["akshare-public-inputs.json", "ifind-index-turnover.json"]):
+        failures.append("ifind-market-turnover")
     write(ROOT / "daily-update-status.json", dict(targetDate=target, ok=not failures, failedStages=failures))
     if not run_stage("page-rebuild", ["rebuild_saved_page.py", "--target", target], target, ["broad-sentiment-page-cache.json", "data-freshness.json"]):
         failures.append("page-rebuild")
