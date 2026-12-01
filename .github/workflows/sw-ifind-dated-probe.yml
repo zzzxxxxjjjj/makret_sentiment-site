@@ -1,0 +1,49 @@
+name: Probe dated iFind main flow
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/sw-ifind-dated-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate dated values and industry coverage
+        env:
+          IFIND_REFRESH_TOKEN: ${{ secrets.IFIND_REFRESH_TOKEN }}
+        run: |
+          python -u - <<'PY'
+          import json, math
+          from pathlib import Path
+          from ifind_client import Client
+          members=json.loads(Path("sw-flow-members.json").read_text())["members"]
+          refs=json.loads(Path("sw-chart-source-status.json").read_text())["results"]
+          client=Client()
+          for day in ("2026-11-10","2026-11-23","2026-11-30"):
+              tag="["+day.replace("-","")+"]"
+              label=day.replace("-","年",1).replace("-","月",1)+"日"
+              try:
+                  result=client.post("smart_stock_picking",dict(searchstring=label+"A股成交额、换手率、主力资金流向",searchtype="stock"))
+                  values={}
+                  columns=set()
+                  for item in result.get("tables",[]):
+                      table=item["table"]
+                      columns.update(table)
+                      for key in ("股票代码","主力资金流向"+tag):
+                          if key not in table: raise ValueError("Missing dated field: "+key)
+                      for code,value in zip(table["股票代码"],table["主力资金流向"+tag],strict=True):
+                          code=str(code).split(".")[0].zfill(6)
+                          try: value=float(value)
+                          except (TypeError,ValueError): continue
+                          if not math.isfinite(value): continue
+                          if code in values: raise ValueError("Duplicate stock")
+                          values[code]=value
+                  coverage=[len(set(m["stocks"]) & values.keys())/len(set(m["stocks"])) for m in members]
+                  overlaps=[(r["code"],p["value"],values[r["code"]]) for r in refs if r["code"] in values for p in r.get("points",[]) if p["date"]==day]
+                  print("RESULT",day,json.dumps(dict(stocks=len(values),industries90=sum(c>=.9 for c in coverage),industries=len(coverage),minCoverage=min(coverage),overlaps=overlaps),ensure_ascii=False))
+              except Exception as exc:
+                  print("RESULT",day,type(exc).__name__,str(exc))
+          PY
