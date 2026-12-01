@@ -1,0 +1,63 @@
+name: Collect iFind dividend history
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/ifind-dividend-history.yml']
+permissions:
+  contents: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and validate paired observations
+        env:
+          IFIND_REFRESH_TOKEN: ${{ secrets.IFIND_REFRESH_TOKEN }}
+        run: |
+          python -u - <<'PY'
+          import json, math, time
+          from pathlib import Path
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from completed_session import completed_target
+          from ifind_client import Client
+          def read(name):
+              return json.loads(Path(name).read_text(encoding="utf-8"))
+          calendar=read("data-freshness.json")["tradingCalendar"]
+          target=completed_target(datetime.now(ZoneInfo("Asia/Shanghai")),calendar)
+          yields={p["date"] for p in read("cloud-market-inputs.json")["inputs"]["yield"] if isinstance(p["value"],(int,float)) and math.isfinite(p["value"])}
+          dates=sorted(set(calendar)&yields&{d for d in calendar if d<=target},reverse=True)[:140]
+          client=Client()
+          points={}
+          for day in dates:
+              label=day.replace("-","年",1).replace("-","月",1)+"日"
+              field="指数@股息率["+day.replace("-","")+"]"
+              try:
+                  r=client.post("smart_stock_picking",dict(searchstring=label+"中证全指指数股息率",searchtype="index"))
+                  observed=[]
+                  for item in r.get("tables",[]):
+                      table=item["table"]
+                      for code,value in zip(table.get("指数代码",[]),table.get(field,[]),strict=True):
+                          if code in ("000985.CSI","000985.SH") and isinstance(value,(float,int)) and math.isfinite(value) and 0<value<30:
+                              observed.append(value)
+                  if len(observed)!=1: raise ValueError("Missing unique dated 000985 dividend yield")
+                  points[day]=observed[0]
+              except Exception as exc:
+                  print(day,str(exc),flush=True)
+              if len(points)>=120: break
+              time.sleep(.75)
+          print("RESULT",target,len(points),min(points,default=None),max(points,default=None),points.get(target))
+          if len(points)<120 or target not in points: raise SystemExit("Insufficient verified iFind pairs or target date missing")
+          Path("ifind-medium-dividend.json").write_text(json.dumps(dict(source="iFind问财",asOf=target,code="000985.CSI",
+              points=[dict(date=d,value=points[d]) for d in sorted(points)]),ensure_ascii=False),encoding="utf-8")
+          PY
+      - name: Save verified source history
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add ifind-medium-dividend.json
+          git diff --cached --quiet && exit 0
+          git commit -m 'Archive verified iFind dividend yield history'
+          git pull --rebase origin main
+          git push origin HEAD:main
