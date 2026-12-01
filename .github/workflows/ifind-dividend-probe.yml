@@ -1,0 +1,43 @@
+name: Probe iFind index dividend history
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/ifind-dividend-probe.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check historical and semantic queries
+        env:
+          IFIND_REFRESH_TOKEN: ${{ secrets.IFIND_REFRESH_TOKEN }}
+        run: |
+          python -u - <<'PY'
+          import json
+          from pathlib import Path
+          from ifind_client import Client
+          c=Client()
+          series=json.loads(Path('akshare-medium-inputs.json').read_text())['series']
+          official={p['date']:p['value'] for s in series if s['id']=='csi-all-share-dividend-yield' for p in s['points']}
+          for field in ('dividendYield','dividend_yield_index','ths_dividend_yield_index','pe_ttm_index'):
+              try:
+                  r=c.post('cmd_history_quotation',dict(codes='000985.SH',indicators=field,startdate='2026-03-02',enddate='2026-11-30',functionpara={'Fill':'Omit'}))
+                  for t in r.get('tables',[]):
+                      data=t.get('table') or {}
+                      vals=next(iter(data.values()),[])
+                      points={str(d)[:10]:v for d,v in zip(t.get('time',[]),vals) if isinstance(v,(int,float))}
+                      overlap=[(d,official[d],points[d]) for d in sorted(official.keys() & points.keys())]
+                      print('RESULT',field,list(data),len(points),min(points,default=None),max(points,default=None),overlap[-5:])
+                  if not r.get('tables'): print('RESULT',field,'no tables')
+              except Exception as e: print('RESULT',field,str(e))
+          for day in ('2026年6月30日','2026年11月30日'):
+              for query in ('中证全指指数股息率','中证全指指数股息率2（计算用股本）'):
+                  try:
+                      r=c.post('smart_stock_picking',dict(searchstring=day+query,searchtype='index'))
+                      tables=r.get('tables') or []
+                      print('RESULT',day,query,[(list(t.get('table',{})),{k:v[:3] for k,v in t.get('table',{}).items() if isinstance(v,list)}) for t in tables[:1]])
+                  except Exception as e: print('RESULT',day,query,str(e))
+          PY
