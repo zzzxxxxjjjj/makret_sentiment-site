@@ -2,7 +2,7 @@ name: Publish verified iFind turnover
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/publish-ifind-turnover.yml']
+    paths: ['.github/workflows/publish-ifind-turnover.yml', 'ifind_market_turnover_sync.py']
 permissions:
   contents: write
 concurrency:
