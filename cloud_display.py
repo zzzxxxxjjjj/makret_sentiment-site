@@ -57,6 +57,19 @@ def apply_cloud_display(payload,directory):
             for old,new in replacements.items():
                 for key in ('description','detail','note'):
                     if isinstance(card.get(key),str):card[key]=card[key].replace(old,new)
+    try:
+        dividend = json.loads((base/'ifind-medium-dividend.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        dividend = {}
+    if dividend.get('code') == '000985.CSI' and len(dividend.get('points', [])) >= 120:
+        for sid,item in series.items():
+            if sid.startswith('medium-yield-spread') or sid in ('medium-dividend-yield-ttm','medium-equity-bond-yield-spread'):
+                item.update(methodologyVersion='ifind-index-dividend-v1',
+                            source='同花顺 iFind 中证全指日股息率；股债收益差配对10年国债')
+        if 'medium-dividend-yield-ttm' in series:
+            series['medium-dividend-yield-ttm']['name']='中证全指股息率（iFind）'
+        if 'medium-equity-bond-yield-spread' in series:
+            series['medium-equity-bond-yield-spread']['name']='中证全指股息率（iFind）－10年国债收益率'
     # Existing freshness diagnostics must follow the replacement's actual source dates too.
     for item in payload.get('freshness',{}).get('items',[]):
         sid=item.get('id');canonical=aliases.get(sid,(sid,None))[0]
