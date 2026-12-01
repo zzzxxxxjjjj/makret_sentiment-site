@@ -39,11 +39,6 @@ jobs:
               login=bs.login()
               if login.error_code!='0':raise RuntimeError('BaoStock login failed')
               try:
-                  for code in codes:
-                      q=bs.query_history_k_data_plus('sh.'+code,'date,close,turn',start_date=days[0],end_date=days[-1],adjustflag='3')
-                      out=[]
-                      while q.error_code=='0' and q.next():out.append(q.get_row_data())
-                      print('RESULT index',code,q.error_code,out)
                   for day in days:
                       started=time.monotonic()
                       q=bs.query_daily_history_k_AStock(date=day); rows={}
@@ -53,6 +48,11 @@ jobs:
                           try:rows[r['code']]=(float(r['amount']),float(r['turn']))
                           except (TypeError,ValueError):continue
                       print('RESULT stocks',day,q.error_code,len(rows),summarize(rows.values()),round(time.monotonic()-started,1))
+                  for code in codes:
+                      q=bs.query_history_k_data_plus('sh.'+code,'date,close,turn',start_date=days[0],end_date=days[-1],adjustflag='3')
+                      out=[]
+                      while q.error_code=='0' and q.next():out.append(q.get_row_data())
+                      print('RESULT index',code,q.error_code,out)
               finally:bs.logout()
           else:
               c=Client()
