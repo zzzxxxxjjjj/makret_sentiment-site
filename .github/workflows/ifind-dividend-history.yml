@@ -32,8 +32,13 @@ jobs:
           dates=sorted(equity_days & yields, reverse=True)[:140]
           print("CANDIDATES",len(dates),dates[-1],dates[0])
           client=Client()
-          points={}
+          cache=Path("ifind-medium-dividend.json")
+          previous=read(cache) if cache.exists() else {}
+          points={p["date"]:p["value"] for p in previous.get("points",[]) if p["date"] in dates}
+          needed=135
           for day in dates:
+              if len(points)>=needed and target in points: break
+              if day in points: continue
               label=day.replace("-","年",1).replace("-","月",1)+"日"
               field="指数@股息率["+day.replace("-","")+"]"
               try:
@@ -48,10 +53,10 @@ jobs:
                   points[day]=observed[0]
               except Exception as exc:
                   print(day,str(exc),flush=True)
-              if len(points)>=120: break
+              if len(points)>=needed and target in points: break
               time.sleep(.75)
           print("RESULT",target,len(points),min(points,default=None),max(points,default=None),points.get(target))
-          if len(points)<120 or target not in points: raise SystemExit("Insufficient verified iFind pairs or target date missing")
+          if len(points)<needed or target not in points: raise SystemExit("Insufficient verified iFind pairs or target date missing")
           Path("ifind-medium-dividend.json").write_text(json.dumps(dict(source="iFind问财",asOf=target,code="000985.CSI",
               points=[dict(date=d,value=points[d]) for d in sorted(points)]),ensure_ascii=False),encoding="utf-8")
           PY
