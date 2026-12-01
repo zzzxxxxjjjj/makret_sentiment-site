@@ -82,6 +82,6 @@ async function loadFundOverweight() {
 }
 
 
-async function loadIndustryHeader(){try{const r=await fetch('/sw-industry-flow.json',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();const p=(d.snapshots||[]).filter(p=>p.date===d.asOf).at(-1);if(!d.available||!p)throw Error();el('asOf').textContent=d.asOf;el('coverage').textContent=p.rows.length+'/30';el('statusText').textContent='申万主力资金已更新';el('statusDot').className='dot';}catch(e){el('statusText').textContent='暂未取得申万资金快照';}}
+async function loadIndustryHeader(){try{const r=await fetch('/sw-industry-history.json',{cache:'no-store'});if(!r.ok)throw Error();const d=await r.json();const p=(d.days||[]).at(-1);if(!d.available||!p)throw Error();el('asOf').textContent=d.asOf;el('coverage').textContent=p.rows.length+'/30';el('statusText').textContent='申万20日累计已发布';el('statusDot').className='dot';}catch(e){el('statusText').textContent='暂未取得申万20日累计数据';}}
 el('refreshButton').addEventListener('click',()=>{loadIndustryHeader();loadFundOverweight();});
 loadIndustryHeader();loadFundOverweight();
