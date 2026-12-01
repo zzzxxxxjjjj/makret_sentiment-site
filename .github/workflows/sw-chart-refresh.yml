@@ -20,7 +20,7 @@ jobs:
       - run: |
           git fetch origin main
           git reset --hard origin/main
-      - name: Check corrected public history interface
+      - name: Verify same-source history coverage before bulk backfill
         run: python sw_chart_source_probe.py
       - run: |
           python sw_history_sync.py
