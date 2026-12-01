@@ -28,6 +28,8 @@ def stocks(client, target):
             code = str(code).split(".")[0].zfill(6)
             if code in rows:
                 raise ValueError("Duplicate dated stock: " + code)
+            if amount is None or turn is None:
+                continue
             amount, turn = float(amount), float(turn)
             if not (math.isfinite(amount) and amount >= 0 and math.isfinite(turn) and turn >= 0):
                 raise ValueError("Invalid dated observations")
