@@ -62,6 +62,7 @@ def source_signature():
         BASE_DIR / "wind-market-supplement.json",
         BASE_DIR / "wind-synthesis-inputs.json",
         BASE_DIR / "cloud-market-inputs.json",
+        BASE_DIR / "ifind-medium-dividend.json",
         BASE_DIR / "akshare-public-inputs.json",
     ]
     signature = [["pageCacheVersion", 56, "completedDateAndVerifiedSynthesis"]]
@@ -598,12 +599,19 @@ def broad_market_medium_term_sentiment_snapshot():
         except (OSError, ValueError):
             return {}
     cloud_data = read_cloud('cloud-market-inputs.json')
+    ifind_dividend = read_cloud('ifind-medium-dividend.json')
+    use_ifind_dividend = (ifind_dividend.get('code') == '000985.CSI'
+                          and len(ifind_dividend.get('points', [])) >= 120)
     if cloud_data.get('modelVersion') == 'cloud-v2':
         path = BASE_DIR / 'cloud-market-inputs.json'
         def cloud_rows(key, field):
             return [{'date': date.fromisoformat(p['date']), field: p['value']} for p in cloud_data['inputs'][key]]
         pe_rows = cloud_rows('pe', 'peTtm')
         dividend_rows = cloud_rows('dividend', 'dividend')
+        if use_ifind_dividend:
+            limit = os.environ.get('RQDATA_AS_OF') or ifind_dividend['asOf']
+            dividend_rows = [{'date': date.fromisoformat(p['date']), 'dividend': p['value']}
+                             for p in ifind_dividend['points'] if p['date'] <= limit]
         bond_rows = cloud_rows('yield', 'bondYield')
         wind_all_rows = cloud_rows('equity', 'close')
         bond_fund_rows = cloud_rows('bond', 'close')
@@ -857,10 +865,12 @@ def broad_market_medium_term_sentiment_snapshot():
         incoming = [p for p in saved_by_id.get(sid, []) if p["date"] > last and (not limit or p["date"] <= limit)]
         return sorted([*points, *incoming], key=lambda p: p["date"])[-1900:]
     erp_points = extend_wind(erp_points, "medium-erp")
-    spread_points = extend_wind(spread_points, "medium-equity-bond-yield-spread")
+    if not use_ifind_dividend:
+        spread_points = extend_wind(spread_points, "medium-equity-bond-yield-spread")
     position_points = extend_wind(position_points, "medium-equity-bond-position")
     pe_points = extend_wind(pe_points, "medium-pe-ttm")
-    dividend_points = extend_wind(dividend_points, "medium-dividend-yield-ttm")
+    if not use_ifind_dividend:
+        dividend_points = extend_wind(dividend_points, "medium-dividend-yield-ttm")
     bond_points = extend_wind(bond_points, "medium-cdb-10y-yield")
     dividend_by_date = {p["date"]: p["value"] for p in dividend_points}
     bond_by_date = {p["date"]: p["value"] for p in bond_points}
