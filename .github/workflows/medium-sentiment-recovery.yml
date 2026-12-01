@@ -1,0 +1,45 @@
+name: Recover medium sentiment inputs
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/medium-sentiment-recovery.yml']
+permissions:
+  contents: write
+concurrency:
+  group: daily-market-update
+  cancel-in-progress: false
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    env:
+      TZ: Asia/Shanghai
+      PYTHONUNBUFFERED: '1'
+      ENABLE_RQDATA_REFRESH: '0'
+      DEFER_DASHBOARD_BUILD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m pip install -r requirements-daily.txt
+      - name: Recover dated valuation, position and financing inputs
+        run: |
+          export DAILY_TARGET_DATE=$(python -c "import json; from datetime import datetime; from zoneinfo import ZoneInfo; from completed_session import completed_target; print(completed_target(datetime.now(ZoneInfo('Asia/Shanghai')),json.load(open('data-freshness.json'))['tradingCalendar']))")
+          echo "DAILY_TARGET_DATE=$DAILY_TARGET_DATE" >> "$GITHUB_ENV"
+          timeout 180 python akshare_medium_inputs.py --as-of "$DAILY_TARGET_DATE" || echo "Valuation collector incomplete"
+          timeout 180 python public_recovery.py --medium-only || echo "Matching medium inputs incomplete"
+          timeout 180 python akshare_medium_bond_refresh.py || echo "Position proxy incomplete"
+          timeout 300 python akshare_public_refresh.py --sources-only || echo "Public financing or market inputs incomplete"
+      - name: Rebuild validated component series and publish
+        run: |
+          python rebuild_saved_page.py --target "$DAILY_TARGET_DATE"
+          python build_static_site.py
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          for f in akshare-medium-inputs.json cloud-market-inputs.json medium-input-audit.json medium-recovery-status.json akshare-medium-bond.json akshare-public-inputs.json broad-sentiment-page-cache.json data-freshness.json; do
+            if [ -f "$f" ]; then git add -- "$f"; fi
+          done
+          git diff --cached --quiet && exit 0
+          git commit -m "Rebuild medium sentiment with recovered dated inputs"
+          git pull --rebase origin main
+          git push origin HEAD:main
