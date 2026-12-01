@@ -26,8 +26,11 @@ jobs:
               return json.loads(Path(name).read_text(encoding="utf-8"))
           calendar=read("data-freshness.json")["tradingCalendar"]
           target=completed_target(datetime.now(ZoneInfo("Asia/Shanghai")),calendar)
-          yields={p["date"] for p in read("cloud-market-inputs.json")["inputs"]["yield"] if isinstance(p["value"],(int,float)) and math.isfinite(p["value"])}
-          dates=sorted(set(calendar)&yields&{d for d in calendar if d<=target},reverse=True)[:140]
+          inputs=read("cloud-market-inputs.json")["inputs"]
+          yields={p["date"] for p in inputs["yield"] if isinstance(p["value"],(int,float)) and math.isfinite(p["value"])}
+          equity_days={p["date"] for p in inputs["equity"] if p["date"]<=target}
+          dates=sorted(equity_days & yields, reverse=True)[:140]
+          print("CANDIDATES",len(dates),dates[-1],dates[0])
           client=Client()
           points={}
           for day in dates:
