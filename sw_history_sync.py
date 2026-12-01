@@ -56,6 +56,10 @@ def synchronize(history,flow,calendar,target,archive=None):
  return history,archive,status
 def main():
  target=os.environ.get("DAILY_TARGET_DATE") or completed_target(datetime.now(ZoneInfo("Asia/Shanghai")),read("data-freshness.json")["tradingCalendar"])
+ existing = read("sw-industry-history.json")
+ if existing.get("source") == "iFind问财":
+  print("iFind history is managed by its own workflow; retaining the verified window.", flush=True)
+  return
  history,archive,status=synchronize(read("sw-industry-history.json"),read("sw-industry-flow.json"),read("data-freshness.json")["tradingCalendar"],target,read("sw-industry-history-archive.json"))
  status["checkedAt"]=datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(timespec="seconds")
  history["updateStatus"]=status
