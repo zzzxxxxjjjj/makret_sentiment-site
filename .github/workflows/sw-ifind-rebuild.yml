@@ -1,0 +1,84 @@
+name: Rebuild SW 20-session window from iFind
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/sw-ifind-rebuild.yml']
+permissions:
+  contents: write
+concurrency:
+  group: sw-cumulative-chart-refresh
+  cancel-in-progress: false
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect and verify one consistent window
+        env:
+          IFIND_REFRESH_TOKEN: ${{ secrets.IFIND_REFRESH_TOKEN }}
+        run: |
+          python -u - <<'PY'
+          import json, math, time
+          from pathlib import Path
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from completed_session import completed_target
+          from ifind_client import Client
+          def read(name):
+              return json.loads(Path(name).read_text(encoding="utf-8"))
+          now=datetime.now(ZoneInfo("Asia/Shanghai"))
+          calendar=read("data-freshness.json")["tradingCalendar"]
+          target=completed_target(now,calendar)
+          dates=sorted({d for d in calendar if d<=target})[-20:]
+          assert len(dates)==20 and dates[-1]==target
+          membership=read("sw-flow-members.json")
+          members=membership["members"]
+          assert len(members)==len({m["code"] for m in members})==30
+          client=Client()
+          days=[]
+          for day in dates:
+              tag="["+day.replace("-","")+"]"
+              label=day.replace("-","年",1).replace("-","月",1)+"日"
+              result=client.post("smart_stock_picking",dict(searchstring=label+"A股成交额、换手率、主力资金流向",searchtype="stock"))
+              values={}
+              for item in result.get("tables",[]):
+                  table=item["table"]
+                  for code,value in zip(table["股票代码"],table["主力资金流向"+tag],strict=True):
+                      code=str(code).split(".")[0].zfill(6)
+                      try: value=float(value)
+                      except (TypeError,ValueError): continue
+                      if not math.isfinite(value): continue
+                      if code in values: raise ValueError("Duplicate stock "+code)
+                      values[code]=value
+              rows=[]
+              for member in members:
+                  codes=set(member["stocks"])
+                  observed=codes & values.keys()
+                  if not codes or len(observed)/len(codes)<.9:
+                      raise ValueError(f"Insufficient coverage: {day} {member['name']} {len(observed)}/{len(codes)}")
+                  rows.append(dict(code=member["code"],name=member["name"],covered=len(observed),total=len(codes),value=sum(values[c] for c in sorted(observed))/1e8))
+              days.append(dict(date=day,rows=rows,source="iFind问财",membershipDate=membership["date"]))
+              print(day,len(values),min(r["covered"]/r["total"] for r in rows),flush=True)
+              time.sleep(1)
+          old=read("sw-industry-history.json")
+          if old.get("asOf","")>target: raise ValueError("Refusing date rollback")
+          status=dict(targetDate=target,asOf=target,complete=True,latestObservedDate=target,
+                      missingDates=[],windowStart=dates[0],windowEnd=target,source="iFind问财",
+                      checkedAt=now.isoformat(timespec="seconds"))
+          history=dict(available=True,asOf=target,days=days,membershipDate=membership["date"],
+                       source="iFind问财",collectedAt=now.isoformat(),
+                       method="同花顺 iFind 问财指定交易日个股主力资金净流向；按固定申万2021一级成分股汇总，剔除综合；非历史时点成分。",
+                       coverage=dict(validIndustryDays=600,totalIndustryDays=600),updateStatus=status)
+          for name,data in (("sw-industry-history.json",history),("sw-industry-history-status.json",status)):
+              Path(name).write_text(json.dumps(data,ensure_ascii=False,allow_nan=False),encoding="utf-8")
+          PY
+      - name: Publish completed window
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- sw-industry-history.json sw-industry-history-status.json
+          git diff --cached --quiet && exit 0
+          git commit -m 'Publish complete iFind SW industry flow window'
+          git pull --rebase origin main
+          git push origin HEAD:main
