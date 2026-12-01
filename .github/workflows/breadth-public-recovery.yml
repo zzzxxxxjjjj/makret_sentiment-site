@@ -1,4 +1,4 @@
-name: Recover full-market breadth
+name: Recover full-market breadth for medium sentiment
 on:
   workflow_dispatch:
   push:
