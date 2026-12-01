@@ -1,5 +1,8 @@
 name: Verify and synchronize SW cumulative chart
 on:
+  schedule:
+    # Beijing 18:10 collection and 20:10 recovery.
+    - cron: '10 10,12 * * 1-5'
   workflow_dispatch:
   push:
     paths: ['.github/workflows/sw-chart-refresh.yml']
@@ -11,7 +14,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,17 +23,39 @@ jobs:
       - run: |
           git fetch origin main
           git reset --hard origin/main
-      - name: Verify same-source history coverage before bulk backfill
-        run: python sw_chart_source_probe.py
-      - run: |
-          python sw_history_sync.py
-          python rebuild_saved_page.py
-          python build_static_site.py
+      - name: Save same-day close before the full dashboard run
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          python - <<'PY'
+          import json, os, subprocess
+          from datetime import datetime
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          from completed_session import completed_target
+          from sw_history_sync import valid_day
+          now = datetime.now(ZoneInfo("Asia/Shanghai"))
+          calendar = json.loads(Path("data-freshness.json").read_text())["tradingCalendar"]
+          target = completed_target(now, calendar)
+          if target != now.date().isoformat() or now.hour < 18:
+              if os.environ["EVENT_NAME"] != "schedule":
+                  subprocess.run(["python", "sw_chart_source_probe.py"], timeout=90)
+          else:
+              flow = json.loads(Path("sw-industry-flow.json").read_text())
+              ready = any(p.get("date") == target and p.get("completedSession")
+                          and str(p.get("source", "")).lower().startswith("akshare")
+                          and valid_day(p) for p in flow.get("snapshots", []))
+              if not ready:
+                  subprocess.run(["timeout", "10m", "python", "sw_flow_refresh.py"], check=True)
+          PY
+      - name: Roll the chart forward when the window is complete
+        if: always()
+        run: python sw_history_sync.py
       - if: always()
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- sw-chart-source-status.json sw-industry-history.json sw-industry-history-archive.json sw-industry-history-status.json broad-sentiment-page-cache.json data-freshness.json
+          git add -- sw-chart-source-status.json sw-industry-flow.json sw-flow-members.json sw-industry-history.json sw-industry-history-archive.json sw-industry-history-status.json
           if git diff --cached --quiet; then exit 0; fi
           git commit -m 'Record current SW chart history source availability'
           git -c rebase.autoStash=true pull --rebase origin main
