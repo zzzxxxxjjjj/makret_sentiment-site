@@ -9,7 +9,7 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 50
     env:
       DAILY_TARGET_DATE: '2026-11-30'
       TZ: Asia/Shanghai
