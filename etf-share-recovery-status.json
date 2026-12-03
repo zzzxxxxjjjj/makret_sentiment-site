@@ -1,1 +1,1 @@
-{"targetDate": "2026-12-02", "ok": false, "errors": [{"source": "SSE", "date": "2026-12-02", "error": "ConnectionError"}], "days": ["2026-12-01", "2026-12-02"], "source": "AKShare沪深交易所历史总份额差×当日未复权收盘价；价格缺失时BaoStock补查", "stage": "prices", "focusCoverage": 8, "focusExpected": 23, "broadDays": [{"date": "2026-12-02", "count": 122, "missing": [], "ok": false}]}
+{"targetDate": "2026-12-03", "ok": false, "errors": [], "days": ["2026-12-01", "2026-12-02", "2026-12-03"], "source": "AKShare沪深交易所历史总份额差×当日未复权收盘价；价格缺失时BaoStock补查", "stage": "szse-units"}

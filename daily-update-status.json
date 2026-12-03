@@ -1,1 +1,1 @@
-{"targetDate": "2026-12-02", "ok": false, "failedStages": ["options", "akshare-turnover", "public", "index-financing", "akshare-medium-bond", "etf-shares", "industry-flow"]}
+{"targetDate": "2026-12-03", "ok": false, "failedStages": ["akshare-turnover", "public", "index-financing", "akshare-medium-bond", "etf-shares", "industry-flow"]}
