@@ -99,6 +99,7 @@ def combine():
   import baostock as bs
   socket.setdefaulttimeout(20);login=bs.login();remaining=[]
   if login.error_code!="0":raise ValueError("Failed-stock repair login failed")
+  daily_status={}
   try:
    for err in errors:
     c=err["code"]
@@ -120,11 +121,13 @@ def combine():
     sessions=[d for d in read("data-freshness.json")["tradingCalendar"] if last<d<=target]
     paused=True
     for day in sessions:
-     q=bs.query_all_stock(day=day);match=None
-     while q.error_code=="0" and q.next():
-      row=dict(zip(q.fields,q.get_row_data()))
-      if row.get("code")==c:match=row;break
-     if not match or match.get("tradeStatus")!="0":paused=False;break
+     if day not in daily_status:
+      q=bs.query_all_stock(day=day);statuses={}
+      while q.error_code=="0" and q.next():
+       row=dict(zip(q.fields,q.get_row_data()))
+       statuses[row["code"]]=row.get("tradeStatus")
+      daily_status[day]=statuses if q.error_code=="0" else {}
+     if daily_status[day].get(c)!="0":paused=False;break
     if paused:prices[c]=[];continue
     q=bs.query_stock_basic(code=c);info=[]
     while q.error_code=="0" and q.next():info.append(dict(zip(q.fields,q.get_row_data())))
