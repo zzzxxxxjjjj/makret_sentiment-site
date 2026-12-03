@@ -33,10 +33,7 @@ jobs:
         include:
           - {provider: bao, shard: 0, shards: 2}
           - {provider: bao, shard: 1, shards: 2}
-          - {provider: bj, shard: 0, shards: 4}
-          - {provider: bj, shard: 1, shards: 4}
-          - {provider: bj, shard: 2, shards: 4}
-          - {provider: bj, shard: 3, shards: 4}
+          - {provider: ifind, shard: 0, shards: 1}
     env:
       TZ: Asia/Shanghai
       PYTHONUNBUFFERED: '1'
@@ -51,7 +48,9 @@ jobs:
           path: .breadth-public-cache
           key: breadth-public-${{ matrix.provider }}-${{ matrix.shard }}-${{ needs.plan.outputs.target }}-${{ github.run_id }}
           restore-keys: breadth-public-${{ matrix.provider }}-${{ matrix.shard }}-
-      - run: python breadth_public_refresh.py ${{ matrix.provider }} ${{ matrix.shard }} ${{ matrix.shards }}
+      - env:
+          IFIND_REFRESH_TOKEN: ${{ matrix.provider == 'ifind' && secrets.IFIND_REFRESH_TOKEN || '' }}
+        run: python breadth_public_refresh.py ${{ matrix.provider }} ${{ matrix.shard }} ${{ matrix.shards }}
       - uses: actions/upload-artifact@v4
         with:
           name: breadth-${{ matrix.provider }}-${{ matrix.shard }}
@@ -60,6 +59,7 @@ jobs:
   publish:
     needs: [plan, prices]
     runs-on: ubuntu-latest
+    timeout-minutes: 50
     env:
       DAILY_TARGET_DATE: ${{ needs.plan.outputs.target }}
       TZ: Asia/Shanghai
@@ -76,10 +76,9 @@ jobs:
       - name: Recompute and validate complete breadth
         run: |
           python breadth_public_refresh.py combine
-          python rebuild_saved_page.py
+          python rebuild_saved_page.py --target "$DAILY_TARGET_DATE"
           python build_static_site.py
       - name: Save validated breadth and actual coverage
-        if: always()
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
