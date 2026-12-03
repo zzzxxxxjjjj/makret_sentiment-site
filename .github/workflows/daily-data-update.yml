@@ -38,7 +38,7 @@ jobs:
           from completed_session import completed_target
           calendar=json.loads(Path('data-freshness.json').read_text()).get('tradingCalendar',[])
           target=completed_target(now,calendar)
-          skip=False  # Focused recovery checks its two source dates independently.
+          skip=state.get('targetDate')==target and state.get('ok') is True
           with open(os.environ['GITHUB_ENV'],'a') as f:
               f.write('DAILY_TARGET_DATE='+target+'\n')
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
