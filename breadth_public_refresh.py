@@ -90,6 +90,11 @@ def combine():
   if expected.intersection(part["universe"]):raise ValueError("Overlapping shard universe")
   expected.update(part["universe"]);prices.update(part["stocks"]);errors.extend(part["errors"])
  save("breadth-public-status.json",{"targetDate":target,"universe":len(expected),"received":len(prices),"errors":errors,"beijing":sum(c.startswith("bj.") for c in prices)})
+ excluded={r["code"] for r in read("verified-listing-exclusions.json").get("records",[]) if r["announcementDate"]<=target<=r["notListedThrough"]}
+ expected.difference_update(excluded)
+ prices={code:points for code,points in prices.items() if code not in excluded}
+ errors=[err for err in errors if err["code"] not in excluded]
+ save("breadth-public-status.json",{"targetDate":target,"universe":len(expected),"received":len(prices),"errors":errors,"beijing":sum(c.startswith("bj.") for c in prices),"excludedNotListed":sorted(excluded)})
  if errors:
   import baostock as bs
   socket.setdefaulttimeout(20);login=bs.login();remaining=[]
