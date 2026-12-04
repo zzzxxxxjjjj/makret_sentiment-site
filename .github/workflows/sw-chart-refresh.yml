@@ -1,8 +1,5 @@
 name: Verify and synchronize SW cumulative chart
 on:
-  schedule:
-    # Beijing 18:10 collection and 20:10 recovery.
-    - cron: '10 10,12 * * 1-5'
   workflow_dispatch:
   push:
     paths: ['.github/workflows/sw-chart-refresh.yml']
