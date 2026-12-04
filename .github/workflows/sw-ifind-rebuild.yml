@@ -1,5 +1,7 @@
 name: Rebuild SW 20-session window from iFind
 on:
+  schedule:
+    - cron: '10 10,12 * * 1-5'
   workflow_dispatch:
   push:
     paths: ['.github/workflows/sw-ifind-rebuild.yml']
@@ -36,8 +38,17 @@ jobs:
           members=membership["members"]
           assert len(members)==len({m["code"] for m in members})==30
           client=Client()
+          old=read("sw-industry-history.json")
+          cached={d["date"]:d for d in old.get("days",[]) if d.get("source")=="iFind问财"
+                  and d.get("membershipDate")==membership["date"]
+                  and len(d.get("rows",[]))==30 and all(r["total"]>0 and r["covered"]/r["total"]>=.9
+                                                       for r in d["rows"])}
+          if all(day in cached for day in dates): raise SystemExit(0)
           days=[]
           for day in dates:
+              if day in cached:
+                  days.append(cached[day])
+                  continue
               tag="["+day.replace("-","")+"]"
               label=day.replace("-","年",1).replace("-","月",1)+"日"
               result=client.post("smart_stock_picking",dict(searchstring=label+"A股成交额、换手率、主力资金流向",searchtype="stock"))
@@ -80,5 +91,5 @@ jobs:
           git add -- sw-industry-history.json sw-industry-history-status.json
           git diff --cached --quiet && exit 0
           git commit -m 'Publish complete iFind SW industry flow window'
-          git pull --rebase origin main
+          git -c rebase.autoStash=true pull --rebase origin main
           git push origin HEAD:main
