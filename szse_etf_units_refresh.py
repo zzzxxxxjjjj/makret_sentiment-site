@@ -21,8 +21,12 @@ def main():
    seen.add((day,code));rows.append({"date":day,"code":code,"name":str(r.get("基金简称","")),"shares":float(units)})
   dates=sorted({r["date"] for r in rows})
   status.update(rows=len(rows),dates=dates,codes=len({r["code"] for r in rows}),columns=list(frame.columns))
+  if rows:
+   saved=read("szse-etf-dated-units.json")
+   merged={(row["date"],row["code"]):row for row in saved.get("rows",[])}
+   merged.update({(row["date"],row["code"]):row for row in rows})
+   save("szse-etf-dated-units.json",{"source":status["source"],"asOf":max(day for day,code in merged),"rows":[merged[k] for k in sorted(merged)]})
   if not rows or target not in dates:raise ValueError("Requested final session missing")
-  save("szse-etf-dated-units.json",{"source":status["source"],"asOf":target,"rows":rows})
   status["ok"]=True
  except Exception as exc:
   status["error"]=type(exc).__name__+": "+str(exc)[:250]
