@@ -46,7 +46,12 @@ def main():
  available={r["date"] for r in cached.get("rows",[])}
  status["stage"]="szse-units";save("etf-share-recovery-status.json",status)
  if not set(days)<=available:
-  os.environ["ETF_UNITS_START"]=days[0];os.environ["DAILY_TARGET_DATE"]=target;szse();cached=read("szse-etf-dated-units.json")
+  os.environ["ETF_UNITS_START"]=days[0];os.environ["DAILY_TARGET_DATE"]=target
+  try:
+   szse()
+  except SystemExit:
+   status["errors"].append({"source":"SZSE","error":"Target units unavailable; processing verified earlier sessions"})
+  cached=read("szse-etf-dated-units.json")
  for r in cached.get("rows",[]):
   if r["date"] in days:merge_units(r["date"],r["code"],r["shares"],r["name"],"SZSE dated units (份)")
  status["stage"]="sse-units";save("etf-share-recovery-status.json",status)
