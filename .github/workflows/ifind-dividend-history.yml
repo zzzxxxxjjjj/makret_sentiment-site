@@ -1,5 +1,7 @@
 name: Collect iFind dividend history
 on:
+  schedule:
+    - cron: '15 12,23 * * 1-5'
   workflow_dispatch:
   push:
     paths: ['.github/workflows/ifind-dividend-history.yml']
@@ -35,6 +37,7 @@ jobs:
           cache=Path("ifind-medium-dividend.json")
           previous=read(cache) if cache.exists() else {}
           points={p["date"]:p["value"] for p in previous.get("points",[]) if p["date"] in dates}
+          if previous.get('asOf')==target and target in points and len(points)>=135: raise SystemExit(0)
           needed=135
           for day in dates:
               if len(points)>=needed and target in points: break
