@@ -19,14 +19,16 @@ jobs:
         run: |
           python - <<'PY'
           import os,json
+          from pathlib import Path
           from datetime import datetime
           from zoneinfo import ZoneInfo
           from completed_session import completed_target
           target=completed_target(datetime.now(ZoneInfo('Asia/Shanghai')),json.load(open('data-freshness.json'))['tradingCalendar'])
-          state=json.load(open('rqdata-breadth-sentiment.json'))
+          cache=Path('rqdata-breadth-sentiment.json')
+          state=json.loads(cache.read_text()) if cache.is_file() else None
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
               f.write('target='+target+'\n')
-              f.write('run='+str((state.get('asOf') or '')<target).lower()+'\n')
+              f.write('run='+str(state is not None and (state.get('asOf') or '')<target).lower()+'\n')
           PY
   prices:
     needs: plan
