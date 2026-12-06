@@ -10,6 +10,10 @@ ROOT=Path(__file__).resolve().parent
 CACHE=ROOT/".breadth-public-cache";CACHE.mkdir(exist_ok=True)
 def target_day():
  return os.environ.get("DAILY_TARGET_DATE") or completed_target(datetime.now(ZoneInfo("Asia/Shanghai")),read("data-freshness.json")["tradingCalendar"])
+def history_start(target):
+ days = 1250 if os.environ.get("PUBLIC_BREADTH_BACKFILL") == "1" else 140
+ return (date.fromisoformat(target) - timedelta(days=days)).isoformat()
+
 def dump(path,data):
  path.parent.mkdir(parents=True,exist_ok=True)
  with gzip.open(path,"wt",encoding="utf-8") as f:json.dump(data,f,ensure_ascii=False)
@@ -53,7 +57,7 @@ def ifind_beijing(target, start):
  dump(ROOT/"breadth-parts"/"ifind-bj.json.gz",output)
 
 def worker(provider,shard,shards):
- target=target_day();start=(pd.Timestamp(target)-pd.Timedelta(days=140)).strftime("%Y-%m-%d")
+ target=target_day();start=history_start(target)
  if provider=="ifind":
   ifind_beijing(target,start)
   return
@@ -74,7 +78,7 @@ def worker(provider,shard,shards):
    codes=sorted(set(master))[shard::shards];output["universe"]=codes
    for i,c in enumerate(codes):
     path=CACHE/(c+".json.gz")
-    if path.exists() and load(path).get("asOf")==target:output["stocks"][c]=load(path)["points"];continue
+    if path.exists() and load(path).get("asOf")==target and load(path).get("requestedStart")==start:output["stocks"][c]=load(path)["points"];continue
     try:
      q=bs.query_history_k_data_plus(c,"date,code,close,volume",start_date=start,end_date=target,adjustflag="2")
      points=[]
@@ -84,7 +88,7 @@ def worker(provider,shard,shards):
        points.append({"date":row["date"],"close":float(row["close"]),"volume":float(row["volume"])})
      if q.error_code!="0" or not points:raise ValueError("No verified price history")
      if points[-1]["date"]!=target and c not in paused:raise ValueError("Active stock target session missing")
-     output["stocks"][c]=points;dump(path,{"asOf":target,"points":points})
+     output["stocks"][c]=points;dump(path,{"asOf":target,"requestedStart":start,"points":points})
     except Exception as e:output["errors"].append({"code":c,"error":type(e).__name__})
     if i%100==0:print(provider,shard,i,len(codes),flush=True)
   finally:bs.logout()
@@ -100,7 +104,7 @@ def worker(provider,shard,shards):
   em_failures=0
   for i,c in enumerate(codes):
    key="bj."+c;path=CACHE/(key+".json.gz")
-   if path.exists() and load(path).get("asOf")==target:output["stocks"][key]=load(path)["points"];continue
+   if path.exists() and load(path).get("asOf")==target and load(path).get("requestedStart")==start:output["stocks"][key]=load(path)["points"];continue
    try:
     try:
      if em_failures>=2:raise ValueError("Switch source after repeated Eastmoney failure")
@@ -112,17 +116,21 @@ def worker(provider,shard,shards):
      f=resolve(ak,"stock_zh_a_hist_tx")(symbol="bj"+c,start_date=start.replace("-",""),end_date=target.replace("-",""),adjust="qfq")
      points=[{"date":str(r["date"])[:10],"close":float(r["close"]),"volume":float(r["volume"])} for r in f.to_dict("records") if finite(r.get("close")) and finite(r.get("volume")) and str(r["date"])[:10]<=target]
     if not points or points[-1]["date"]!=target:raise ValueError("BJ target session missing")
-    output["stocks"][key]=points;dump(path,{"asOf":target,"points":points})
+    output["stocks"][key]=points;dump(path,{"asOf":target,"requestedStart":start,"points":points})
    except Exception as e:output["errors"].append({"code":key,"error":type(e).__name__})
    if i%10==0:print(provider,shard,i,len(codes),flush=True)
  dump(ROOT/"breadth-parts"/(provider+"-"+str(shard)+".json.gz"),output)
  print({"provider":provider,"shard":shard,"count":len(output["stocks"]),"errors":len(output["errors"])},flush=True)
 def combine():
  from rqdata_breadth_refresh import calculate_batch,merge_daily,build_sentiment
- target=target_day();old=read("rqdata-breadth-sentiment.json")
+ target=target_day()
+ backfill=os.environ.get("PUBLIC_BREADTH_BACKFILL")=="1"
+ old={} if backfill else read("rqdata-breadth-sentiment.json")
  counts=old.get("dailyCounts",[])
- if not counts:raise ValueError("Verified historical breadth counts missing")
- last=max(r["date"] for r in counts);output_start=date.fromisoformat(last)+timedelta(days=1)
+ if not backfill and not counts:raise ValueError("Verified historical breadth counts missing")
+ last=max((r["date"] for r in counts),default=target)
+ output_start=date.fromisoformat(history_start(target) if backfill else last)
+ if not backfill:output_start+=timedelta(days=1)
  prices={};errors=[];expected=set();providers=set()
  for p in (ROOT/"breadth-parts").rglob("*.json.gz"):
   part=load(p)
@@ -145,7 +153,7 @@ def combine():
    for err in errors:
     c=err["code"]
     if c.startswith("bj."):remaining.append(err);continue
-    start=(pd.Timestamp(target)-pd.Timedelta(days=140)).strftime("%Y-%m-%d")
+    start=history_start(target)
     q=bs.query_history_k_data_plus(c,"date,code,close,volume",start_date=start,end_date=target,adjustflag="2");repaired=[]
     while q.error_code=="0" and q.next():
      row=dict(zip(q.fields,q.get_row_data()))
@@ -160,7 +168,7 @@ def combine():
      if alternative and alternative[-1]["date"]==target:prices[c]=alternative;continue
     except Exception:pass
     sessions=[d for d in read("data-freshness.json")["tradingCalendar"] if last<d<=target]
-    paused=True
+    paused=bool(sessions)
     for day in sessions:
      if day not in daily_status:
       q=bs.query_all_stock(day=day);statuses={}
@@ -182,8 +190,12 @@ def combine():
  records=[{"order_book_id":c,"date":p["date"],"close":p["close"],"volume":p["volume"]} for c,pts in prices.items() for p in pts]
  recent=calculate_batch(pd.DataFrame(records),output_start)
  if recent.empty or str(recent["date"].max())!=target:raise ValueError("No target breadth observations")
- history=pd.DataFrame(counts);history["date"]=pd.to_datetime(history["date"]).dt.date
- daily=pd.concat([history[history.date<output_start],recent],ignore_index=True).sort_values("date")
+ if backfill:
+  daily=recent.sort_values("date")
+  if len(daily)<810:raise ValueError("Backfill does not cover the 750-session normalization and 60-session breadth window")
+ else:
+  history=pd.DataFrame(counts);history["date"]=pd.to_datetime(history["date"]).dt.date
+  daily=pd.concat([history[history.date<output_start],recent],ignore_index=True).sort_values("date")
  points=build_sentiment(daily)
  if not points or points[-1]["date"]!=target:raise ValueError("Target score not computed")
  latest=points[-1]
@@ -191,7 +203,12 @@ def combine():
  old.update(asOf=target,source=("BaoStock沪深＋iFind北交所前复权日线" if "ifind" in providers else "BaoStock沪深＋AkShare北交所前复权日线")+"；保留原20/60日公式",stockMasterCount=len(prices),points=points,dailyCounts=[{**r,"date":str(r["date"])} for r in daily.to_dict("records")],score=latest["sentiment"],components=latest["components"],metrics=latest["metrics"],phase=latest.get("phase"),phaseLabel=latest.get("phaseLabel"))
  old["series"]=[{"id":sid,"name":name,"unit":unit,"points":[{"date":p["date"],"value":p[section][key]} for p in points]} for sid,name,section,key,unit in mapping]
  old["series"].append({"id":"rqdata-breadth-sentiment","name":"全A市场广度情绪","unit":"分","points":[{"date":p["date"],"value":p["sentiment"]} for p in points]})
- save("rqdata-breadth-sentiment.json",old);print("Breadth updated",target,len(prices),flush=True)
+ if backfill:
+  old["historicalUniverse"]="Target-session listed universe; historical membership has not been validated"
+  save("breadth-public-backfill.json",old)
+ else:
+  save("rqdata-breadth-sentiment.json",old)
+ print("Breadth updated",target,len(prices),flush=True)
 if __name__=="__main__":
  if sys.argv[1]=="combine":combine()
  else:worker(sys.argv[1],int(sys.argv[2]),int(sys.argv[3]))
