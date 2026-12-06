@@ -1,0 +1,109 @@
+name: Backfill public A-share breadth
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/breadth-public-backfill.yml']
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      target: ${{ steps.plan.outputs.target }}
+      run: ${{ steps.plan.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        run: |
+          python - <<'PY'
+          import os,json
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from completed_session import completed_target
+          target=completed_target(datetime.now(ZoneInfo('Asia/Shanghai')),json.load(open('data-freshness.json'))['tradingCalendar'])
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('target='+target+'\n')
+              f.write('run=true\n')
+          PY
+  prices:
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {provider: bao, shard: 0, shards: 16}
+          - {provider: bao, shard: 1, shards: 16}
+          - {provider: bao, shard: 2, shards: 16}
+          - {provider: bao, shard: 3, shards: 16}
+          - {provider: bao, shard: 4, shards: 16}
+          - {provider: bao, shard: 5, shards: 16}
+          - {provider: bao, shard: 6, shards: 16}
+          - {provider: bao, shard: 7, shards: 16}
+          - {provider: bao, shard: 8, shards: 16}
+          - {provider: bao, shard: 9, shards: 16}
+          - {provider: bao, shard: 10, shards: 16}
+          - {provider: bao, shard: 11, shards: 16}
+          - {provider: bao, shard: 12, shards: 16}
+          - {provider: bao, shard: 13, shards: 16}
+          - {provider: bao, shard: 14, shards: 16}
+          - {provider: bao, shard: 15, shards: 16}
+          - {provider: ifind, shard: 0, shards: 1}
+    env:
+      TZ: Asia/Shanghai
+      PUBLIC_BREADTH_BACKFILL: '1'
+      PYTHONUNBUFFERED: '1'
+      DAILY_TARGET_DATE: ${{ needs.plan.outputs.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m pip install -r requirements-daily.txt
+      - uses: actions/cache@v4
+        with:
+          path: .breadth-public-cache
+          key: breadth-backfill-${{ matrix.provider }}-${{ matrix.shard }}-${{ needs.plan.outputs.target }}-${{ github.run_id }}
+          restore-keys: breadth-backfill-${{ matrix.provider }}-${{ matrix.shard }}-
+      - env:
+          IFIND_REFRESH_TOKEN: ${{ matrix.provider == 'ifind' && secrets.IFIND_REFRESH_TOKEN || '' }}
+        run: python breadth_public_refresh.py ${{ matrix.provider }} ${{ matrix.shard }} ${{ matrix.shards }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: breadth-${{ matrix.provider }}-${{ matrix.shard }}
+          path: breadth-parts/*.json.gz
+          retention-days: 3
+  validate:
+    needs: [plan, prices]
+    concurrency:
+      group: daily-market-update
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      DAILY_TARGET_DATE: ${{ needs.plan.outputs.target }}
+      TZ: Asia/Shanghai
+      PUBLIC_BREADTH_BACKFILL: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: python -m pip install -r requirements-daily.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: breadth-*
+          path: breadth-parts
+          merge-multiple: true
+      - name: Recompute and validate complete breadth
+        run: |
+          python breadth_public_refresh.py combine
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verified-public-breadth-backfill
+          path: |
+            breadth-public-backfill.json
+            breadth-public-status.json
+          if-no-files-found: warn
