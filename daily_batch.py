@@ -115,7 +115,7 @@ def main():
             ("fund", ["rqdata_fund_exposure_refresh.py", "--output", "rqdata-fund-exposure.json", "--timeout", "20"], ["rqdata-fund-exposure.json"]),
             ("crowding", ["aido_style_crowding_refresh.py"], ["style-crowding.json"]),
         ]
-    tasks=[task for task in tasks if task[0] not in {"macro-monthly","cffex-options"}]
+    tasks=[task for task in tasks if task[0] not in {"macro-monthly"}]
     tasks.sort(key=lambda task: task[0] in {"etf-shares","industry-flow"})
     failures = [name for name, command, outputs in tasks if not run_stage(name, command, target, outputs)]
     if not run_stage("ifind-market-turnover", ["ifind_market_turnover_sync.py"], target, ["akshare-public-inputs.json", "ifind-index-turnover.json"]):

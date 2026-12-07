@@ -1,5 +1,5 @@
 """Aggregate dated public CFFEX option contracts without price-times-volume proxies."""
-import io,json,re,os
+import io,json,re,os,zipfile
 import requests,pandas as pd
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -28,6 +28,13 @@ def parse(frame,day):
   output["pcr-"+metric+"-csi1000"]={"date":day,"value":round(p/c,6)}
   totals[metric]={"call":c,"put":p}
  return output,{"contracts":len(f),"totals":totals}
+def monthly_archive(month):
+ url=f"http://www.cffex.com.cn/sj/historysj/{month}/zip/{month}.zip"
+ response=requests.get(url,timeout=12)
+ response.raise_for_status()
+ with zipfile.ZipFile(io.BytesIO(response.content)) as bundle:
+  return url,{name:bundle.read(name) for name in bundle.namelist() if name.endswith("_1.csv")}
+
 def main():
  from akshare_request_policy import install
  install()
@@ -35,16 +42,30 @@ def main():
  days=[d for d in read("data-freshness.json")["tradingCalendar"] if "2026-11-18"<d<=target]
  payload=read("akshare-options-pcr.json");series={s["id"]:s for s in payload.get("series",[])}
  status={"targetDate":target,"days":[]}
+ archives={}
  for day in days:
   required=["pcr-"+metric+"-csi1000" for metric in ("amount","volume","oi")]
   if all(any(p["date"]==day for p in series.get(sid,{}).get("points",[])) for sid in required):
    status["days"].append({"date":day,"ok":True,"cached":True});continue
   tag=day.replace("-","");errors=[];values=None
-  for suffix in ("1","2"):
+  month=tag[:6]
+  if month not in archives:
+   try:archives[month]=monthly_archive(month)
+   except (requests.RequestException,zipfile.BadZipFile) as e:
+    archives[month]=(None,{})
+    errors.append("Monthly archive: "+type(e).__name__)
+  archive_url,members=archives[month]
+  for suffix in ("archive","1","2"):
+   if suffix=="archive" and tag+"_1.csv" not in members:continue
    try:
     url="http://www.cffex.com.cn/sj/hqsj/rtj/"+tag[:6]+"/"+tag[6:]+"/"+tag+"_"+suffix+".csv"
-    r=requests.get(url,timeout=25);r.raise_for_status()
-    raw=r.content.decode("gb18030")
+    if suffix=="archive":
+     url=archive_url
+     content=members[tag+"_1.csv"]
+    else:
+     r=requests.get(url,timeout=12);r.raise_for_status()
+     content=r.content
+    raw=content.decode("gb18030")
     f=pd.read_csv(io.StringIO(raw))
     values,detail=parse(f,day);detail.update(date=day,url=url);break
    except Exception as e:errors.append(type(e).__name__+": "+str(e)[:180])
