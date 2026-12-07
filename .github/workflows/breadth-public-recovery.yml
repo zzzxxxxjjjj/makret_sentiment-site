@@ -37,14 +37,17 @@ jobs:
     timeout-minutes: 65
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 8
       matrix:
         include:
           - {provider: bao, shard: 0, shards: 4}
           - {provider: bao, shard: 1, shards: 4}
           - {provider: bao, shard: 2, shards: 4}
           - {provider: bao, shard: 3, shards: 4}
-          - {provider: ifind, shard: 0, shards: 1}
+          - {provider: ak, shard: 0, shards: 4}
+          - {provider: ak, shard: 1, shards: 4}
+          - {provider: ak, shard: 2, shards: 4}
+          - {provider: ak, shard: 3, shards: 4}
     env:
       TZ: Asia/Shanghai
       PYTHONUNBUFFERED: '1'
@@ -59,9 +62,7 @@ jobs:
           path: .breadth-public-cache
           key: breadth-public-${{ matrix.provider }}-${{ matrix.shard }}-${{ needs.plan.outputs.target }}-${{ github.run_id }}
           restore-keys: breadth-public-${{ matrix.provider }}-${{ matrix.shard }}-
-      - env:
-          IFIND_REFRESH_TOKEN: ${{ matrix.provider == 'ifind' && secrets.IFIND_REFRESH_TOKEN || '' }}
-        run: python breadth_public_refresh.py ${{ matrix.provider }} ${{ matrix.shard }} ${{ matrix.shards }}
+      - run: python breadth_public_refresh.py ${{ matrix.provider }} ${{ matrix.shard }} ${{ matrix.shards }}
       - uses: actions/upload-artifact@v4
         with:
           name: breadth-${{ matrix.provider }}-${{ matrix.shard }}

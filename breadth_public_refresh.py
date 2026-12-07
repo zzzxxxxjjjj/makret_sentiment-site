@@ -19,48 +19,10 @@ def dump(path,data):
  with gzip.open(path,"wt",encoding="utf-8") as f:json.dump(data,f,ensure_ascii=False)
 def load(path):
  with gzip.open(path,"rt",encoding="utf-8") as f:return json.load(f)
-def ifind_beijing(target, start):
- import akshare as ak
- from ifind_client import Client
- from akshare_request_policy import install
- install()
- listing=resolve(ak,"stock_info_bj_name_code")()
- codes=sorted({str(row["证券代码"]).split(".")[0].zfill(6) for row in listing.to_dict("records")
-               if len(str(row.get("上市日期",""))[:10])==10 and str(row["上市日期"])[:10]<=target})
- if not 300<=len(codes)<=600:raise ValueError("Incomplete dated Beijing listing universe")
- output={"provider":"ifind","asOf":target,"universe":["bj."+c for c in codes],"stocks":{},"errors":[]}
- client=Client()
- sessions={d for d in read("data-freshness.json")["tradingCalendar"] if start<=d<=target}
- for offset in range(0,len(codes),25):
-  chunk=codes[offset:offset+25]
-  response=client.post("cmd_history_quotation",{
-   "codes":",".join(c+".BJ" for c in chunk),"indicators":"close,volume",
-   "startdate":start,"enddate":target,"functionpara":{"Interval":"D","CPS":"2","Fill":"Omit"}})
-  for item in response.get("tables",[]):
-   code=str(item.get("thscode","")).split(".")[0]
-   key="bj."+code
-   if code not in chunk or key in output["stocks"]:raise ValueError("Unexpected or duplicate iFind stock")
-   columns=item["table"]
-   points=[]
-   seen=set()
-   for stamp,close,volume in zip(item["time"],columns["close"],columns["volume"],strict=True):
-    day=str(stamp)[:10]
-    if not start<=day<=target or day in seen:raise ValueError("Invalid iFind session")
-    seen.add(day)
-    if finite(close) and finite(volume) and float(close)>0 and float(volume)>=0:
-     points.append({"date":day,"close":float(close),"volume":float(volume)})
-   points.sort(key=lambda p:p["date"])
-   if points and points[-1]["date"]==target and any(p["date"] in sessions for p in points):
-    output["stocks"][key]=points
-  print("iFind BJ",offset+len(chunk),len(codes),"valid",len(output["stocks"]),flush=True)
- output["errors"]=[{"code":key,"error":"iFind dated close/volume missing"} for key in output["universe"] if key not in output["stocks"]]
- dump(ROOT/"breadth-parts"/"ifind-bj.json.gz",output)
-
 def worker(provider,shard,shards):
  target=target_day();start=history_start(target)
- if provider=="ifind":
-  ifind_beijing(target,start)
-  return
+ if provider not in {"bao","ak"}:
+  raise ValueError(f"Unsupported breadth provider: {provider}")
  output={"provider":provider,"asOf":target,"stocks":{},"errors":[],"universe":[]}
  if provider=="bao":
   import baostock as bs
@@ -96,8 +58,10 @@ def worker(provider,shard,shards):
   import akshare as ak
   from akshare_request_policy import install
   install()
-  master=sorted({str(r["代码"]) for r in read("ifind-stock-snapshot.json").get("rows",[]) if str(r["代码"]).startswith(("43","83","87","88","92"))})
-  if len(master)<200:raise ValueError("No verified Beijing universe")
+  listing=resolve(ak,"stock_info_bj_name_code")()
+  master=sorted({str(row["证券代码"]).split(".")[0].zfill(6) for row in listing.to_dict("records")
+                 if len(str(row.get("上市日期",""))[:10])==10 and str(row["上市日期"])[:10]<=target})
+  if not 300<=len(master)<=600:raise ValueError("Incomplete dated Beijing listing universe")
   exclusions={r["code"].split(".")[1] for r in read("verified-listing-exclusions.json").get("records",[]) if r["announcementDate"]<=target<=r["notListedThrough"]}
   master=[c for c in master if c not in exclusions]
   codes=master[shard::shards];output["universe"]=["bj."+c for c in codes]
@@ -186,7 +150,7 @@ def combine():
   finally:bs.logout()
   errors=remaining
   save("breadth-public-status.json",{"targetDate":target,"universe":len(expected),"received":len(prices),"errors":errors,"beijing":sum(c.startswith("bj.") for c in prices)})
- if errors or set(prices)!=expected or len(prices)<5300:raise ValueError("Public price universe incomplete; retaining old breadth")
+ if providers!={"bao","ak"} or sum(c.startswith("bj.") for c in expected)<300 or errors or set(prices)!=expected or len(prices)<5300:raise ValueError("Public price universe incomplete; retaining old breadth")
  records=[{"order_book_id":c,"date":p["date"],"close":p["close"],"volume":p["volume"]} for c,pts in prices.items() for p in pts]
  recent=calculate_batch(pd.DataFrame(records),output_start)
  if recent.empty or str(recent["date"].max())!=target:raise ValueError("No target breadth observations")
@@ -200,7 +164,7 @@ def combine():
  if not points or points[-1]["date"]!=target:raise ValueError("Target score not computed")
  latest=points[-1]
  mapping=[("rqdata-nhnl-breadth","20日新高-新低广度","metrics","nhnlBreadth","%"),("rqdata-above-ma20-breadth","20日均线上方广度","metrics","aboveMaBreadth","%"),("rqdata-nhnl-breadth60","60日新高-新低广度","metrics","nhnlBreadth60","%"),("rqdata-above-ma60-breadth","60日均线上方广度","metrics","aboveMaBreadth60","%"),("rqdata-breadth60-confirmation","60日广度确认","components","breadth60Confirmation","分")]
- old.update(asOf=target,source=("BaoStock沪深＋iFind北交所前复权日线" if "ifind" in providers else "BaoStock沪深＋AkShare北交所前复权日线")+"；保留原20/60日公式",stockMasterCount=len(prices),points=points,dailyCounts=[{**r,"date":str(r["date"])} for r in daily.to_dict("records")],score=latest["sentiment"],components=latest["components"],metrics=latest["metrics"],phase=latest.get("phase"),phaseLabel=latest.get("phaseLabel"))
+ old.update(asOf=target,source="BaoStock沪深＋AKShare北交所前复权日线；保留原20/60日公式",stockMasterCount=len(prices),points=points,dailyCounts=[{**r,"date":str(r["date"])} for r in daily.to_dict("records")],score=latest["sentiment"],components=latest["components"],metrics=latest["metrics"],phase=latest.get("phase"),phaseLabel=latest.get("phaseLabel"))
  old["series"]=[{"id":sid,"name":name,"unit":unit,"points":[{"date":p["date"],"value":p[section][key]} for p in points]} for sid,name,section,key,unit in mapping]
  old["series"].append({"id":"rqdata-breadth-sentiment","name":"全A市场广度情绪","unit":"分","points":[{"date":p["date"],"value":p["sentiment"]} for p in points]})
  if backfill:
