@@ -142,6 +142,10 @@ def build():
         output[name] = json.dumps(public_data(data), ensure_ascii=False, allow_nan=False)
         dates[name] = data.get("asOf")
     published_series = dict(turnover) if turnover_path.exists() else {}
+    spread_inputs = {"medium-equity-bond-yield-spread", "medium-dividend-yield-ttm", "medium-cdb-10y-yield"}
+    for series in payload["series"]:
+        if series["id"] in spread_inputs:
+            published_series[series["id"]] = series
     margin_path = BASE_DIR / "akshare-margin-risk.json"
     if margin_path.is_file():
         margin = read_json(margin_path.name)
@@ -160,7 +164,9 @@ def build():
                     series = published_series.get(entry["id"])
                     if series and series["points"]:
                         day = max(point["date"] for point in series["points"])
-                        entry.update(asOf=day, source=series["source"],
+                        if entry["id"] in spread_inputs:
+                            entry["label"] = series["name"]
+                        entry.update(asOf=day, source=series.get("source", entry.get("source", "")),
                                      current=bool(target and day >= target))
                 daily = [entry for entry in entries if entry["frequency"] == "daily"]
                 lagging = [entry for entry in daily if not entry["current"]]

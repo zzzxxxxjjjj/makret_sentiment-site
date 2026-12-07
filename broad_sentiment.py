@@ -1135,6 +1135,13 @@ def broad_market_medium_term_sentiment_snapshot():
         for dt in shared_dates
     ][-1900:]
     latest = composite_points[-1] if composite_points else {"date": None, "value": None, "components": {}, "metrics": {}}
+    cloud_v2 = cloud_data.get("modelVersion") == "cloud-v2"
+    dividend_name = (
+        "中证全指股息率（iFind）" if use_ifind_dividend
+        else "中证全指股息率2（计算用股本）" if cloud_v2
+        else "万得全A股息率TTM"
+    )
+    bond_yield_name = "10年国债收益率" if cloud_v2 else "10年国开债收益率"
     return {
         "path": str(path),
         "asOf": latest["date"],
@@ -1160,7 +1167,7 @@ def broad_market_medium_term_sentiment_snapshot():
             {"id": "medium-erp-rolling-3y", "name": "ERP三年滚动均值", "unit": "%", "points": erp_rolling_points[-1900:]},
             {"id": "medium-equity-bond-position", "name": (f"权益指数/{bond_proxy.get('name','偏债基金代理')} {bond_proxy['code']}" if bond_proxy else "万得全A/偏债混合型基金指数"), "unit": "倍", "points": position_points},
             {"id": "medium-equity-bond-relative-return-120d", "name": (f"权益指数相对{bond_proxy.get('name','偏债基金代理')} {bond_proxy['code']}的120日收益差" if bond_proxy else "万得全A相对偏债基金120日收益差"), "unit": "pct", "points": relative_strength_points},
-            {"id": "medium-equity-bond-yield-spread", "name": "万得全A股息率TTM-10年国开债收益率", "unit": "pct", "points": spread_points},
+            {"id": "medium-equity-bond-yield-spread", "name": f"{dividend_name}－{bond_yield_name}", "unit": "pct", "points": spread_points},
             {"id": "medium-yield-spread-band-percent", "name": "股债收益差通道百分化", "unit": "分", "points": spread_band_points[-1900:]},
             {"id": "medium-yield-spread-rolling-3y", "name": "股债收益差三年滚动均值", "unit": "pct", "points": spread_rolling_points[-1900:]},
             {"id": "medium-financing-balance", "name": "中国融资余额", "unit": "亿元", "points": financing_points},
@@ -1170,8 +1177,8 @@ def broad_market_medium_term_sentiment_snapshot():
             {"id": "medium-financing-net-20d", "name": "20日融资净流入", "unit": "亿元", "points": financing_net_20d_points},
             {"id": "medium-financing-balance-change-60d", "name": "60日融资余额变化率", "unit": "%", "points": financing_balance_change_points},
             {"id": "medium-pe-ttm", "name": "万得全A市盈率PE(TTM)", "unit": "倍", "points": pe_points},
-            {"id": "medium-dividend-yield-ttm", "name": "万得全A股息率TTM", "unit": "%", "points": dividend_points},
-            {"id": "medium-cdb-10y-yield", "name": "中国:国开债到期收益率:10年", "unit": "%", "points": bond_points},
+            {"id": "medium-dividend-yield-ttm", "name": dividend_name, "unit": "%", "points": dividend_points},
+            {"id": "medium-cdb-10y-yield", "name": bond_yield_name, "unit": "%", "points": bond_points},
         ],
     }
 
