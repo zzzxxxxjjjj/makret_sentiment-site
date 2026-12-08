@@ -13,7 +13,7 @@ function renderCards(cards){
   const visible=cards.filter(card=>!['sentiment-cycle','breadth-sentiment'].includes(card.id));
   const groups={
     momentum:['market-turnover','top5-concentration'],
-    funds:['margin-financing','institutional-net-buy','dragon-tiger-net-inflow','stock-fund-position','broad-etf-flow']
+    funds:['margin-financing','institutional-net-buy','dragon-tiger-net-inflow','stock-fund-position','broad-etf-flow','equity-fund-newly-established-shares']
   };
   const renderGroup=(ids,startIndex)=>ids.map(id=>visible.find(card=>card.id===id)).filter(Boolean).map((card,index)=>{
     const hiddenFundLabels=new Set(['等权均值','有效样本']);
@@ -99,7 +99,7 @@ const chartDefinitions=[
   {group:'momentum',key:'concentration',title:'成交额拥挤度',description:'成交额前5%个股占全市场成交额比例；分位按近5个自然年滚动计算',series:['top5-concentration'],card:'top5-concentration',colors:['#f5bd5c'],unit:'%',type:'line',snapshotDomain:[0,100]},
   {group:'funds',key:'margin',title:'融资活跃度',description:'融资活跃度与全A融资买入额（亿元）',series:['financing-activity','alla-financing-buy'],card:'margin-financing',colors:['#46d6b2','#f5bd5c'],unit:'%',type:'line',dualAxis:true,href:'/financing-activity.html?v=20260806',linkLabel:'查看各指数融资明细 →',clickableCard:true,currentMetrics:[{series:'financing-activity',label:'融资活跃度',unit:'%'},{series:'alla-financing-buy',label:'融资买入额',unit:'亿元'}]},
   {group:'funds',key:'etf',title:'宽基ETF流入 / 流出',description:'ETF份额变化 × 收盘价，红色流入、绿色流出',series:['broad-etf-flow'],card:'broad-etf-flow',colors:['#ff6b78'],unit:'亿元',type:'bar',zeroLine:true,href:'/etf-flows.html',linkLabel:'查看23只重点ETF明细 →'},
-  {group:'funds',key:'equityFundEstablished',title:'新成立偏股型基金份额',description:'按成立日汇总已披露募集份额，含股票型、股票指数型和偏股混合型。',series:['equity-fund-newly-established-shares'],colors:['#ff6b78'],unit:'亿份',type:'bar',zeroLine:true,calendarYear:true},
+  {group:'funds',key:'equityFundEstablished',title:'新成立偏股型基金份额',description:'按成立日汇总已披露募集份额，含股票型、股票指数型和偏股混合型。',series:['equity-fund-newly-established-shares'],colors:['#ff6b78'],unit:'亿份',type:'bar',zeroLine:true,calendarYear:true,windowLabel:'近260个交易日'},
   {group:'funds',key:'stockFundIssued',title:'新发行股票基金份额',description:'股票型及股票指数型基金的最终募集份额，披露后按募集起始日回填。',series:['stock-fund-newly-issued-shares'],colors:['#ff6b78'],unit:'亿份',type:'bar',zeroLine:true,calendarYear:true},
   {group:'funds',key:'institutionalBuy',title:'机构专用席位买入额 MA5',description:'龙虎榜「机构专用」席位买入额的5日移动平均，去除重复披露和多日累计榜；仅覆盖龙虎榜披露交易',series:['institutional-buy-ma5'],colors:['#9d8cff'],unit:'亿元',type:'line',zeroLine:true,currentMetrics:[{series:'institutional-buy-ma5',label:'5日均线',unit:'亿元'}]},
 ];
@@ -125,6 +125,7 @@ const comparisonGroups={
     {key:'financing-activity',label:'全A融资买入额占比',unit:'%'},
     {key:'margin-guarantee-ratio',label:'市场平均担保比例',unit:'%'},
     {key:'broad-etf-flow',label:'宽基ETF净流入/流出',unit:'亿元',zeroLine:true,type:'bar',barColorMode:'flow',description:'左轴为宽基ETF净流入/流出（亿元），红色柱为净流入、绿色柱为净流出；右轴可叠加宽基指数，指数按当前区间起点归一至100'},
+    {key:'equity-fund-newly-established-shares',label:'新成立偏股型基金份额',unit:'亿份',type:'bar',zeroLine:true,description:'最近260个交易日，按成立日汇总已披露募集份额'},
     {key:'a-share-new-accounts',label:'A股新增开户数',unit:'户'},
     {key:'dragon-tiger-net-inflow',label:'龙虎榜资金净流入',unit:'亿元',zeroLine:true},
     {key:'institutional-buy-ma5',label:'机构专用席位买入额 MA5',unit:'亿元',zeroLine:true},
@@ -186,7 +187,7 @@ function renderIndicatorCharts(series,cards){
         ${definition.seriesLabels?'':currentMarkup}
       </div>
       <div class="mini-chart-wrap"><canvas id="metricChart${index}"></canvas><div id="metricEmpty${index}" class="mini-chart-empty"></div></div>
-      <div class="mini-chart-legend">${seriesLegend}<span class="chart-note">${definition.calendarYear?'最近一年 · 未确认日期留空':selected.some(item=>(item.points||[]).length>1)?'近260个交易日':'当前快照'}</span></div>
+      <div class="mini-chart-legend">${seriesLegend}<span class="chart-note">${definition.calendarYear?((definition.windowLabel||'最近一年')+' · 未确认日期留空'):selected.some(item=>(item.points||[]).length>1)?'近260个交易日':'当前快照'}</span></div>
     </article>`};
   });
   const positionPcrCard=el('derivativesOiCard');

@@ -135,8 +135,16 @@ def build():
         if len(items) != len(expected) or {item["id"] for item in items} != expected:
             raise ValueError("Unexpected fund-raising series")
         payload["series"] = [item for item in payload["series"] if item["id"] not in expected]
-        payload["series"].extend({**item, "windowStart": fundraising["windowStart"],
-                                  "windowEnd": fundraising["windowEnd"]} for item in items)
+        payload["series"].extend(items)
+        established_id = "equity-fund-newly-established-shares"
+        established = next(item for item in items if item["id"] == established_id)
+        latest = established["points"][-1]
+        payload["cards"] = [card for card in payload["cards"] if card["id"] != established_id]
+        payload["cards"].append({
+            "id": established_id, "title": established["name"], "value": latest["value"], "unit": "亿份",
+            "asOf": latest["date"], "status": "available",
+            "note": "按成立日汇总已披露募集份额",
+        })
     payload["publication"] = {"mode": "snapshot", "exportedAt": exported_at}
     output = {"broad-sentiment.json": json.dumps(payload, ensure_ascii=False, allow_nan=False)}
     missing = []

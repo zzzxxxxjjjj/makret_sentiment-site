@@ -14,16 +14,20 @@ EQUITY = STOCK | {"混合型-偏股"}
 SOURCE = "AKShare / 天天基金新成立基金表"
 
 
-def aggregate(frame, end):
+def aggregate(frame, end, trading_dates):
     try:
         start = end.replace(year=end.year - 1)
     except ValueError:
         start = end.replace(year=end.year - 1, day=28)
+    sessions = sorted({day for day in trading_dates if day <= end})[-260:]
+    if len(sessions) != 260 or sessions[-1] != end:
+        raise ValueError("Target requires 260 verified trading sessions")
+    earliest = min(start, sessions[0])
     funds = defaultdict(list)
     for row in frame.to_dict("records"):
         category = row["基金类型"]
         found = row["成立日期"]
-        if category not in EQUITY or not isinstance(found, date) or not start <= found <= end:
+        if category not in EQUITY or not isinstance(found, date) or not earliest <= found <= end:
             continue
         period = str(row["集中认购期"])
         match = re.fullmatch(r"(\d{2}/\d{2}/\d{2})[～~](\d{2}/\d{2}/\d{2})", period.strip())
@@ -43,6 +47,8 @@ def aggregate(frame, end):
     )
     series = []
     for key, name, categories, by_issue in specifications:
+        window_start = start if by_issue else sessions[0]
+        session_dates = set(sessions)
         daily = defaultdict(list)
         incomplete = set()
         excluded = 0
@@ -50,7 +56,7 @@ def aggregate(frame, end):
             if kind not in categories:
                 continue
             day = issued if by_issue else found
-            if day is not None and not start <= day <= end:
+            if day is not None and (not window_start <= day <= end or (not by_issue and day not in session_dates)):
                 continue
             if day is None or len(set(values)) != 1:
                 excluded += 1
@@ -63,6 +69,7 @@ def aggregate(frame, end):
         if len(points) < 30:
             raise ValueError(f"Insufficient verified dates for {key}")
         series.append({"id": key, "name": name, "unit": "亿份", "source": SOURCE, "points": points,
+                       "windowStart": window_start.isoformat(), "windowEnd": end.isoformat(),
                        "excludedFunds": excluded, "incompleteDates": sorted(day.isoformat() for day in incomplete)})
     return {"asOf": max(item["points"][-1]["date"] for item in series),
             "windowStart": start.isoformat(), "windowEnd": end.isoformat(), "series": series}
@@ -74,7 +81,8 @@ def main():
 
     install()
     target = date.fromisoformat(os.environ["DAILY_TARGET_DATE"])
-    payload = aggregate(ak.fund_new_found_em(), target)
+    calendar = (getattr(ak, "calendar_trade_date_hist_sina", None) or ak.tool_trade_date_hist_sina)()
+    payload = aggregate(ak.fund_new_found_em(), target, calendar["trade_date"])
     path = ROOT / "fund-raising.json"
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
