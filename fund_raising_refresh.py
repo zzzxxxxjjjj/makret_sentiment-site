@@ -17,17 +17,19 @@ SOURCE = "AKShare / 天天基金新成立基金表"
 def aggregate(frame, end, trading_dates):
     try:
         start = end.replace(year=end.year - 1)
+        comparison_start = end.replace(year=end.year - 5)
     except ValueError:
         start = end.replace(year=end.year - 1, day=28)
-    sessions = sorted({day for day in trading_dates if day <= end})[-260:]
+        comparison_start = end.replace(year=end.year - 5, day=28)
+    trading_days = {day for day in trading_dates if comparison_start <= day <= end}
+    sessions = sorted(trading_days)[-260:]
     if len(sessions) != 260 or sessions[-1] != end:
         raise ValueError("Target requires 260 verified trading sessions")
-    earliest = min(start, sessions[0])
     funds = defaultdict(list)
     for row in frame.to_dict("records"):
         category = row["基金类型"]
         found = row["成立日期"]
-        if category not in EQUITY or not isinstance(found, date) or not earliest <= found <= end:
+        if category not in EQUITY or not isinstance(found, date) or not comparison_start <= found <= end:
             continue
         period = str(row["集中认购期"])
         match = re.fullmatch(r"(\d{2}/\d{2}/\d{2})[～~](\d{2}/\d{2}/\d{2})", period.strip())
@@ -48,7 +50,7 @@ def aggregate(frame, end, trading_dates):
     series = []
     for key, name, categories, by_issue in specifications:
         window_start = start if by_issue else sessions[0]
-        session_dates = set(sessions)
+        data_start = start if by_issue else comparison_start
         daily = defaultdict(list)
         incomplete = set()
         excluded = 0
@@ -56,7 +58,7 @@ def aggregate(frame, end, trading_dates):
             if kind not in categories:
                 continue
             day = issued if by_issue else found
-            if day is not None and (not window_start <= day <= end or (not by_issue and day not in session_dates)):
+            if day is not None and (not data_start <= day <= end or (not by_issue and day not in trading_days)):
                 continue
             if day is None or len(set(values)) != 1:
                 excluded += 1

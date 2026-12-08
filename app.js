@@ -125,7 +125,7 @@ const comparisonGroups={
     {key:'financing-activity',label:'全A融资买入额占比',unit:'%'},
     {key:'margin-guarantee-ratio',label:'市场平均担保比例',unit:'%'},
     {key:'broad-etf-flow',label:'宽基ETF净流入/流出',unit:'亿元',zeroLine:true,type:'bar',barColorMode:'flow',description:'左轴为宽基ETF净流入/流出（亿元），红色柱为净流入、绿色柱为净流出；右轴可叠加宽基指数，指数按当前区间起点归一至100'},
-    {key:'equity-fund-newly-established-shares',label:'新成立偏股型基金份额',unit:'亿份',type:'bar',zeroLine:true,description:'最近260个交易日，按成立日汇总已披露募集份额'},
+    {key:'equity-fund-newly-established-shares',label:'新成立偏股型基金份额',unit:'亿份',type:'bar',zeroLine:true,description:'按成立日汇总已披露募集份额' ,showCoverageStart:true},
     {key:'a-share-new-accounts',label:'A股新增开户数',unit:'户'},
     {key:'institutional-buy-ma5',label:'机构专用席位买入额 MA5',unit:'亿元',zeroLine:true},
   ]
@@ -233,7 +233,7 @@ function drawIndicatorChart(definition,index,seriesMap,cardMap){
     return {
       ...item,
       unit: definition.unit || item.unit,
-      points: (definition.calendarYear?points:points.slice(-260)).map(point=>({
+      points: (definition.calendarYear?points.filter(point=>!item.windowStart||point.date>=item.windowStart):points.slice(-260)).map(point=>({
         ...point,
         value: Number(point.value)/(definition.valueDivisor||1)
       }))
@@ -497,7 +497,11 @@ function activateComparison(key){
     ?`${description}；虚线为历史P5/P95极值；时间轴固定显示最近五年。`
     :`${description}；时间轴固定显示最近五年。`;
   el('cycleMetricLegend').innerHTML=`<i class="${definition.type==='bar'?(definition.barColorMode==='flow'?'indicator-bar split':'indicator-bar'):'sentiment-line'}"${definition.lineColor?` style="background:${MC(definition.lineColor)}"`:''}></i>${escapeHtml(definition.label)}${definition.overlays?.map(line=>`<span class="cycle-band-label"><i class="${line.dashed?'dashed':''}" style="--legend-color:${MC(line.color)}"></i>${escapeHtml(line.label)}</span>`).join('')||''}`;
-  const updateInfo=state.series.find(item=>item.id===definition.key)?.updateInfo;
+  const comparisonSeries=state.series.find(item=>item.id===definition.key);
+  if(definition.showCoverageStart&&comparisonSeries?.points?.[0]){
+    el('cycleDescription').textContent+=` 来源数据自 ${comparisonSeries.points[0].date} 起，早期缺口留空。`;
+  }
+  const updateInfo=comparisonSeries?.updateInfo;
   if(updateInfo&&updateInfo.status!=='current')el('cycleDescription').textContent+=` 当前数据截至 ${updateInfo.asOf||'—'}，${updateInfo.mode==='Wind快照'?'等待Wind快照更新':'等待来源更新'}。`;
   renderBenchmarkLegend();
   if(state.cyclePoints.length<2){
