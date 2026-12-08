@@ -1,1 +1,1 @@
-{"targetDate": "2026-12-07", "ok": true, "errors": [], "days": ["2026-12-04", "2026-12-07"], "source": "AKShare沪深交易所历史总份额差×当日未复权收盘价；价格缺失时BaoStock补查", "stage": "prices", "focusCoverage": 23, "focusExpected": 23, "broadDays": [{"date": "2026-12-07", "count": 243, "missing": [], "ok": true}]}
+{"targetDate": "2026-12-08", "ok": true, "errors": [], "days": ["2026-12-07", "2026-12-08"], "source": "AKShare沪深交易所历史总份额差×当日未复权收盘价；价格缺失时BaoStock补查", "stage": "prices", "focusCoverage": 23, "focusExpected": 23, "broadDays": [{"date": "2026-12-08", "count": 243, "missing": [], "ok": true}]}
