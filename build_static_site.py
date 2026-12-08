@@ -127,6 +127,16 @@ def build():
         turnover = {item["id"]: item for item in read_json(turnover_path.name)["series"]}
         payload["series"] = [item for item in payload["series"] if item["id"] not in turnover]
         payload["series"].extend(turnover.values())
+    fundraising_path = BASE_DIR / "fund-raising.json"
+    if fundraising_path.is_file():
+        fundraising = read_json(fundraising_path.name)
+        expected = {"equity-fund-newly-established-shares", "stock-fund-newly-issued-shares"}
+        items = fundraising["series"]
+        if len(items) != len(expected) or {item["id"] for item in items} != expected:
+            raise ValueError("Unexpected fund-raising series")
+        payload["series"] = [item for item in payload["series"] if item["id"] not in expected]
+        payload["series"].extend({**item, "windowStart": fundraising["windowStart"],
+                                  "windowEnd": fundraising["windowEnd"]} for item in items)
     payload["publication"] = {"mode": "snapshot", "exportedAt": exported_at}
     output = {"broad-sentiment.json": json.dumps(payload, ensure_ascii=False, allow_nan=False)}
     missing = []

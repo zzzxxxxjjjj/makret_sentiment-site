@@ -92,6 +92,7 @@ def main():
     os.environ["DEFER_DASHBOARD_BUILD"] = "1"
     tasks = [
         ("etf-shares", ["etf_share_public_recovery.py"], ["etf-net-subscription.json", "etf-shares-history.json", "public-etf-flow.json", "etf-share-recovery-status.json"]),
+        ("fund-raising", ["fund_raising_refresh.py"], ["fund-raising.json"]),
         ("options", ["akshare_options_refresh.py"], ["akshare-options-pcr.json"]),
         ("cffex-options", ["option_gap_recovery.py"], ["akshare-options-pcr.json", "option-gap-recovery-status.json"]),
         ("akshare-turnover", ["akshare_index_turnover_refresh.py"], ["akshare-index-turnover.json", "akshare-index-turnover-status.json"]),
