@@ -100,7 +100,6 @@ const chartDefinitions=[
   {group:'funds',key:'margin',title:'融资活跃度',description:'融资活跃度与全A融资买入额（亿元）',series:['financing-activity','alla-financing-buy'],card:'margin-financing',colors:['#46d6b2','#f5bd5c'],unit:'%',type:'line',dualAxis:true,href:'/financing-activity.html?v=20260806',linkLabel:'查看各指数融资明细 →',clickableCard:true,currentMetrics:[{series:'financing-activity',label:'融资活跃度',unit:'%'},{series:'alla-financing-buy',label:'融资买入额',unit:'亿元'}]},
   {group:'funds',key:'etf',title:'宽基ETF流入 / 流出',description:'ETF份额变化 × 收盘价，红色流入、绿色流出',series:['broad-etf-flow'],card:'broad-etf-flow',colors:['#ff6b78'],unit:'亿元',type:'bar',zeroLine:true,href:'/etf-flows.html',linkLabel:'查看23只重点ETF明细 →'},
   {group:'funds',key:'equityFundEstablished',title:'新成立偏股型基金份额',description:'按成立日汇总已披露募集份额，含股票型、股票指数型和偏股混合型。',series:['equity-fund-newly-established-shares'],colors:['#ff6b78'],unit:'亿份',type:'bar',zeroLine:true,calendarYear:true,windowLabel:'近260个交易日'},
-  {group:'funds',key:'stockFundIssued',title:'新发行股票基金份额',description:'股票型及股票指数型基金的最终募集份额，披露后按募集起始日回填。',series:['stock-fund-newly-issued-shares'],colors:['#ff6b78'],unit:'亿份',type:'bar',zeroLine:true,calendarYear:true},
   {group:'funds',key:'institutionalBuy',title:'机构专用席位买入额 MA5',description:'龙虎榜「机构专用」席位买入额的5日移动平均，去除重复披露和多日累计榜；仅覆盖龙虎榜披露交易',series:['institutional-buy-ma5'],colors:['#9d8cff'],unit:'亿元',type:'line',zeroLine:true,currentMetrics:[{series:'institutional-buy-ma5',label:'5日均线',unit:'亿元'}]},
 ];
 
