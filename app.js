@@ -13,7 +13,7 @@ function renderCards(cards){
   const visible=cards.filter(card=>!['sentiment-cycle','breadth-sentiment'].includes(card.id));
   const groups={
     momentum:['market-turnover','top5-concentration'],
-    funds:['margin-financing','institutional-net-buy','dragon-tiger-net-inflow','stock-fund-position','broad-etf-flow','equity-fund-newly-established-shares']
+    funds:['margin-financing','institutional-net-buy','stock-fund-position','broad-etf-flow','equity-fund-newly-established-shares']
   };
   const renderGroup=(ids,startIndex)=>ids.map(id=>visible.find(card=>card.id===id)).filter(Boolean).map((card,index)=>{
     const hiddenFundLabels=new Set(['等权均值','有效样本']);
@@ -127,7 +127,6 @@ const comparisonGroups={
     {key:'broad-etf-flow',label:'宽基ETF净流入/流出',unit:'亿元',zeroLine:true,type:'bar',barColorMode:'flow',description:'左轴为宽基ETF净流入/流出（亿元），红色柱为净流入、绿色柱为净流出；右轴可叠加宽基指数，指数按当前区间起点归一至100'},
     {key:'equity-fund-newly-established-shares',label:'新成立偏股型基金份额',unit:'亿份',type:'bar',zeroLine:true,description:'最近260个交易日，按成立日汇总已披露募集份额'},
     {key:'a-share-new-accounts',label:'A股新增开户数',unit:'户'},
-    {key:'dragon-tiger-net-inflow',label:'龙虎榜资金净流入',unit:'亿元',zeroLine:true},
     {key:'institutional-buy-ma5',label:'机构专用席位买入额 MA5',unit:'亿元',zeroLine:true},
   ]
 };
