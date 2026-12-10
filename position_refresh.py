@@ -167,7 +167,7 @@ def build(template, data, target, decision, *, reuse_weekly=False, macro=None):
     out.update(available=True, asOf=target, generatedAt=datetime.now(timezone.utc).isoformat(),
                mode=VERSION, lastDecisionDate=decision, styles=styles, models=models,
                moduleVotes=modules, compositeMean=mean,
-               source='AKShare / 沪深交易所及中金所、iFind / 指数估值及ETF历史份额、项目市场快照')
+               source='AKShare / 沪深交易所ETF历史份额及中金所持仓、iFind / 指数估值及行情、项目市场快照')
     out['notes'] = [
         '风格：120日动量历史分位50%＋指数PE正值历史反向分位30%＋代理ETF20日净申赎流历史分位20%；分位回看最多756日，至少126个有效观测。成长组两只ETF分项等权。',
         '宏观采用信用脉冲和PPI同比三个月变化方向；估值为四组反向PE分位投票；资金为融资和ETF流入；价量为动量及广度换手；情绪为隐波及衍生品持仓。',
@@ -252,4 +252,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-
