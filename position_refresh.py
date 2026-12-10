@@ -2,7 +2,9 @@
 import copy
 import json
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
+import os
+from zoneinfo import ZoneInfo
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -165,13 +167,13 @@ def build(template, data, target, decision, *, reuse_weekly=False, macro=None):
     out.update(available=True, asOf=target, generatedAt=datetime.now(timezone.utc).isoformat(),
                mode=VERSION, lastDecisionDate=decision, styles=styles, models=models,
                moduleVotes=modules, compositeMean=mean,
-               source='RQData行情、指数PE、ETF份额、50ETF期权隐波、IF会员持仓；重建研究版，非旧模型原样复算')
+               source='AKShare / 沪深交易所及中金所、iFind / 指数估值及ETF历史份额、项目市场快照')
     out['notes'] = [
         '风格：120日动量历史分位50%＋指数PE正值历史反向分位30%＋代理ETF20日净申赎流历史分位20%；分位回看最多756日，至少126个有效观测。成长组两只ETF分项等权。',
         '宏观采用信用脉冲和PPI同比三个月变化方向；估值为四组反向PE分位投票；资金为融资和ETF流入；价量为动量及广度换手；情绪为隐波及衍生品持仓。',
         '普通因子分数≥70投+1、≤30投−1，否则0；模块票均值≥0.25为+1、≤−0.25为−1，否则0。页面五维分数与仓位共用同一周度决策快照，五维等权，总均值大于0才允许权益参与。',
         '波动率为50ETF近月平值认购和认沽隐波均值，对比60日实现波动：高于1.2倍为−1、低于0.8倍为+1，其余0；属于风险预算规则，不是经验证的方向预测因子。',
-        '持仓：50ETF持仓PCR反向历史分位，与IF主力前20会员净多持仓/全合约持仓强度（50＋1000×比值，截断0—100）合成；持仓不等于新增资金。',
+        '持仓：50ETF持仓PCR反向历史分位，与IF当日持仓量最大合约前20会员净多持仓/该合约总持仓（50＋1000×比值，截断0—100）合成；持仓不等于新增资金。',
         '最近完整周最后交易日形成研究目标；风格轮盘每日重算。轮动目标使用决策日评分前两组，不使用其后的评分选组。',
         '126日协方差加入25%对角收缩；主方案六标的等风险预算，轮动方案两组风格与信用债等组风险预算；整体缩放满足权益≤20%、信用债≤80%，余量现金。',
         '数据不足或校验失败时保留上一次有效快照和原日期；更新状态单独披露。研究目标不代表实际成交。红利是价值代理，不是纯价值。']
@@ -201,79 +203,30 @@ def dated(raw, field, code=None):
     return out.sort_index()
 
 
-def fetch(rq, target, decision, *, reuse_weekly=False):
-    start = (pd.Timestamp(target)-pd.Timedelta(days=1600)).date()
-    price_codes = ETFS if reuse_weekly else ETFS + ['510050.XSHG']
-    raw = rq.get_price(price_codes, start_date=start, end_date=target, fields='close', adjust_type='pre')
-    prices = pd.DataFrame({c: dated(raw, 'close', c) for c in ETFS})
-    pe = pd.DataFrame({c: dated(rq.index_indicator(c, start_date=start, end_date=target, fields=['pe_ttm']), 'pe_ttm') for c in INDICES})
-    units = rq.etf.get_daily_units(ETFS[:5], start, target)
-    plain = rq.get_price(ETFS[:5], start_date=start, end_date=target, fields='close', adjust_type='none')
-    flows = pd.DataFrame({c: dated(units, 'units', c).diff()*dated(plain, 'close', c) for c in ETFS[:5]}).iloc[1:]
-    daily = dict(prices=prices, pe=pe, flows=flows)
-    if reuse_weekly:
-        return daily
-    etf50 = dated(raw, 'close', '510050.XSHG')
-    payload = json.loads((ROOT/'broad-sentiment-page-cache.json').read_text(encoding='utf-8-sig'))['payload']
-    series = {s['id']: s['points'] for s in payload['series']}
-    def source(key):
-        pts = series.get(key, [])
-        return pd.Series([p['value'] for p in pts], index=pd.to_datetime([p['date'] for p in pts]), dtype=float).sort_index()
-    # Daily inputs already published by the main data pipeline; never forward-fill.
-    contracts = rq.all_instruments(type='Option')
-    contracts = contracts[(contracts.underlying_order_book_id == '510050.XSHG') &
-        (pd.to_datetime(contracts.listed_date) <= pd.Timestamp(decision)) &
-        (pd.to_datetime(contracts.de_listed_date) >= pd.Timestamp(decision)+pd.Timedelta(days=7))].copy()
-    contracts['expiry'] = pd.to_datetime(contracts.de_listed_date)
-    contracts = contracts[contracts.expiry == contracts.expiry.min()]
-    spot = require(etf50, decision, 61).iloc[-1]
-    ids = []
-    for side in ['C', 'P']:
-        side_rows = contracts[contracts.option_type == side].copy()
-        if side_rows.empty:
-            raise ValueError('Incomplete ATM option pair')
-        side_rows['distance'] = (pd.to_numeric(side_rows.strike_price)-spot).abs()
-        ids.append(side_rows.sort_values(['distance', 'order_book_id']).iloc[0].order_book_id)
-    greek = rq.options.get_greeks(ids, start_date=decision, end_date=decision, fields=['iv'])
-    iv_values = [require(dated(greek, 'iv', c), decision).iloc[-1] for c in ids]
-    iv = pd.Series([np.mean(iv_values)], index=pd.to_datetime([decision]))
-    dominant = rq.futures.get_dominant('IF', start_date=decision, end_date=decision)
-    contract = str(dominant.iloc[-1])
-    net = []
-    for side in ['long', 'short']:
-        ranks = rq.futures.get_member_rank(contract, start_date=decision, end_date=decision, rank_by=side)
-        if ranks is None or len(ranks) < 20:
-            raise ValueError('Incomplete IF member rankings')
-        ranks = ranks.reset_index().sort_values('rank').head(20)
-        if ranks['volume'].isna().any():
-            raise ValueError('Missing IF member position')
-        net.append(float(ranks.volume.sum()))
-    oi = require(dated(rq.get_price(contract, start_date=decision, end_date=decision, fields='open_interest'), 'open_interest'), decision).iloc[-1]
-    if oi <= 0:
-        raise ValueError('Invalid futures open interest')
-    return dict(**daily, etf50=etf50,
-                breadth=source('rqdata-above-ma20-breadth'), turnover=source('market-turnover'),
-                funding=source('financing-net'), pcr=source('pcr-oi-ma3-sz50'), iv=iv,
-                positions=pd.Series([(net[0]-net[1])/oi], index=pd.to_datetime([decision])))
-
-
 def main():
-    from rqdata_connection import initialize_rqdata, safe_error
-    from rqdata_trading_day import completed_trading_date
+    import akshare as ak
+    from akshare_request_policy import install
+    from completed_session import completed_target
+    from position_inputs import fetch, read_snapshot
+
+    install()
     checked = datetime.now(timezone.utc).isoformat()
     target = None
     try:
-        from retired_provider import client as rq
-        initialize_rqdata()
-        target = completed_trading_date(rq).isoformat()
-        days = rq.get_trading_dates(pd.Timestamp(target)-pd.Timedelta(days=25), pd.Timestamp(target)+pd.Timedelta(days=10))
-        sessions = pd.Series(pd.to_datetime(days), index=pd.to_datetime(days))
-        ends = sessions.groupby(sessions.index.to_period('W-FRI')).max()
-        decision = str(ends[ends <= pd.Timestamp(target)].max().date())
+        calendar = read_snapshot(ROOT, 'data-freshness.json')['tradingCalendar']
+        target = os.environ.get('DAILY_TARGET_DATE') or completed_target(
+            datetime.now(ZoneInfo('Asia/Shanghai')), calendar)
+        days = pd.DatetimeIndex(pd.to_datetime(sorted(set(calendar))))
+        if pd.Timestamp(target) not in days:
+            raise ValueError('Target missing from the trading calendar')
+        if days[-1].to_period('W-FRI') <= pd.Timestamp(target).to_period('W-FRI'):
+            raise ValueError('Trading calendar does not cover the following week')
+        ends = days.to_series().groupby(days.to_period('W-FRI')).max()
+        decision = ends.loc[ends <= pd.Timestamp(target)].max().date().isoformat()
         template = json.loads((ROOT/'position-advice.json').read_text(encoding='utf-8-sig'))
         reuse_weekly = (template.get('available') is True and template.get('mode') == VERSION
                         and template.get('lastDecisionDate') == decision)
-        inputs = fetch(rq, target, decision, reuse_weekly=reuse_weekly)
+        inputs = fetch(ak, ROOT, ETFS, INDICES, days, target, decision, reuse_weekly=reuse_weekly)
         macro = json.loads((ROOT/'macro-tracking.json').read_text(encoding='utf-8-sig')) if not reuse_weekly else None
         value = build(template, inputs, target, decision, reuse_weekly=reuse_weekly, macro=macro)
         if value['asOf'] < template['asOf']:
@@ -283,7 +236,7 @@ def main():
         print('Position snapshot updated: '+target)
     except Exception as exc:
         # Expose known validation labels without publishing raw provider errors.
-        reason = str(exc).split(':', 1)[0] if type(exc) is ValueError else ''
+        reason = str(exc).split(':', 1)[0] if isinstance(exc, ValueError) else ''
         known = {'ETF收盘价', '指数市盈率', 'ETF申赎资金流', '市场广度', '市场换手率',
                  '宏观数据', '融资净流入', '50ETF持仓PCR', '50ETF期权隐波', 'IF会员持仓', '50ETF收盘价'}
         detail = f'未通过校验的数据项：{reason}。' if reason in known else ''
@@ -291,8 +244,8 @@ def main():
         atomic(ROOT/'position-update-status.json', dict(ok=False, checkedAt=checked, targetDate=target,
             asOf=previous.get('asOf'), modelVersion=VERSION,
             message='数据获取或校验失败；已保留上一次有效结果及其实际日期。' + detail, errorType=type(exc).__name__))
-        print('Position update failed: '+safe_error(exc))
-        raise
+        raise SystemExit(f'Position update failed for {target or "unknown date"}: ' +
+                         (str(exc) if reason in known else type(exc).__name__)) from None
 
 
 if __name__ == '__main__':
