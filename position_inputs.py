@@ -59,23 +59,78 @@ def require_tail(frame, days, minimum, label):
     return tail
 
 
-def etf_units(root, codes, client, start, target):
-    entries = read_snapshot(root, "etf-shares-history.json").get("entries", [])
-    verified = read_snapshot(root, "data_sources/verified-ifind-etf-units.json").get("rows", [])
-    try:
-        quotes = quote_field(client, codes, "totalShares", start, target)
-    except (RuntimeError, ValueError, KeyError, TypeError):
-        quotes = {}
-    columns = {}
-    for code in codes:
-        symbol = code.split(".")[0]
-        values = {row["date"]: row["shares"] for row in verified if row["code"] == symbol}
-        values.update({entry["date"]: entry["shares"][symbol] for entry in entries
-                       if symbol in entry.get("verifiedUnits", {})})
-        fallback = series(list(values), list(values.values()))
-        primary = quotes.get(code, fallback)
-        columns[code] = primary.where(primary > 0).combine_first(fallback.where(fallback > 0))
-    return pd.DataFrame(columns)
+ETF_UNITS_FILE = "position-etf-units.json"
+
+
+def etf_units(ak, root, codes, days):
+    """Backfill missing exchange observations and retain a small restartable cache."""
+    market_codes = {code.split(".")[0]: code for code in codes}
+    records = {code: {} for code in market_codes}
+    cached = read_snapshot(root, ETF_UNITS_FILE)
+    history = read_snapshot(root, "etf-shares-history.json").get("entries", [])
+
+    def remember(code, day, shares):
+        stamp = pd.Timestamp(day).date().isoformat()
+        amount = float(shares)
+        if np.isfinite(amount) and amount > 0:
+            records[code][stamp] = amount
+
+    for code, observations in cached.get("units", {}).items():
+        if code in records:
+            for stamp, value in observations.items():
+                remember(code, stamp, value)
+    for entry in history:
+        for code, provider in entry.get("verifiedUnits", {}).items():
+            if code in records and provider.startswith(("SSE ", "SZSE ")):
+                if entry["date"] not in records[code]:
+                    remember(code, entry["date"], entry["shares"][code])
+
+    stamps = days.strftime("%Y-%m-%d").tolist()
+    window = set(stamps)
+    sh = {code for code, symbol in market_codes.items() if symbol.endswith(".XSHG")}
+    sz = set(market_codes) - sh
+    errors = []
+    for offset in range(0, len(stamps), 90):
+        section = stamps[offset:offset + 90]
+        missing = [day for day in section if any(day not in records[code] for code in sz)]
+        if not missing:
+            continue
+        try:
+            frame = resolve(ak, "fund_scale_daily_szse")(
+                start_date=missing[0].replace("-", ""), end_date=missing[-1].replace("-", ""), symbol="ETF")
+            for day, code, shares in frame[["日期", "基金代码", "基金份额"]].itertuples(index=False, name=None):
+                code = str(code).zfill(6)
+                if code in sz and str(day)[:10] in window and pd.notna(shares):
+                    remember(code, day, shares)
+        except Exception as exc:
+            errors.append(f"SZSE {missing[0]}..{missing[-1]} {type(exc).__name__}")
+
+    for day in reversed(stamps):
+        if all(day in records[code] for code in sh):
+            continue
+        try:
+            frame = resolve(ak, "fund_etf_scale_sse")(date=day.replace("-", ""))
+            for code, stamp, shares in frame[["基金代码", "统计日期", "基金份额"]].itertuples(index=False, name=None):
+                code = str(code).zfill(6)
+                if code in sh and str(stamp)[:10] == day and pd.notna(shares):
+                    remember(code, stamp, shares)
+        except Exception as exc:
+            errors.append(f"SSE {day} {type(exc).__name__}")
+
+    if records != cached.get("units"):
+        path = root / ETF_UNITS_FILE
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps({
+            "source": "AKShare / SSE and SZSE dated ETF units (shares)", "units": records,
+        }, allow_nan=False, sort_keys=True), encoding="utf-8")
+        temporary.replace(path)
+    if errors:
+        print(f"ETF units exchange requests failed: {len(errors)}; {', '.join(errors[:5])}", flush=True)
+    print("ETF units coverage: " + ", ".join(
+        f"{code}={len(window & observations.keys())}/{len(window)}"
+        for code, observations in records.items()), flush=True)
+    return pd.DataFrame({market_codes[code]: series(list(obs), list(obs.values()))
+                         for code, obs in records.items()})
 
 
 def pe_history(ak, client, codes, start, target):
@@ -189,6 +244,9 @@ def fetch(ak, root, etfs, indices, calendar, target, decision, *, reuse_weekly=F
     start = (pd.Timestamp(target) - pd.Timedelta(days=1600)).date().isoformat()
     days = calendar[(calendar >= start) & (calendar <= target)]
     client = Client()
+    # Allow enough history for both today's and the prior completed week's decision.
+    need = days[-155:]
+    units = require_tail(etf_units(ak, root, etfs[:5], need), days, 147, "ETF申赎资金流")
     # PE uses a rank of valid observations, not a rolling daily change.
     pe = pe_history(ak, client, indices, start, target).reindex(days)
     pe = pe.where(np.isfinite(pe)).dropna()
@@ -196,7 +254,7 @@ def fetch(ak, root, etfs, indices, calendar, target, decision, *, reuse_weekly=F
         history = pe.loc[:session]
         if len(history) < 126 or history.index[-1] != pd.Timestamp(session):
             raise ValueError(f"指数市盈率: incomplete PE or fewer than 126 valid sessions through {session}")
-    units = require_tail(etf_units(root, etfs[:5], client, start, target), days, 147, "ETF申赎资金流")
+
 
     prices = closes(ak, client, etfs, days, 253, adjusted=True)
     unit_days = units.index
@@ -224,4 +282,3 @@ def fetch(ak, root, etfs, indices, calendar, target, decision, *, reuse_weekly=F
     spot = closes(ak, client, [etf50_code], weekly_days[-1:], 1, adjusted=False)[etf50_code].iloc[-1]
     return dict(**result, breadth=breadth.tail(1), turnover=turnover, funding=funding, pcr=pcr,
                 etf50=etf50, iv=option_iv(ak, decision, calendar, spot), positions=if_member_position(ak, decision))
-
