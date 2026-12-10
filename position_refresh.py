@@ -1,5 +1,6 @@
 """Layout-compatible research reconstruction. Never overwrite on missing inputs."""
 import copy
+import traceback
 import json
 import math
 from datetime import datetime, timezone
@@ -246,6 +247,11 @@ def main():
         atomic(ROOT/'position-update-status.json', dict(ok=False, checkedAt=checked, targetDate=target,
             asOf=previous.get('asOf'), modelVersion=VERSION,
             message='数据获取或校验失败；已保留上一次有效结果及其实际日期。' + detail, errorType=type(exc).__name__))
+        if isinstance(exc, AttributeError):
+            frames = traceback.extract_tb(exc.__traceback__)
+            print('Provider compatibility trace: ' + ' -> '.join(
+                f'{Path(frame.filename).name}:{frame.lineno}:{frame.name}' for frame in frames[-6:]))
+            print(f'Missing attribute: {exc.name}')
         raise SystemExit(f'Position update failed for {target or "unknown date"}: ' +
                          (str(exc) if reason in known else type(exc).__name__)) from None
 
