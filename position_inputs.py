@@ -192,7 +192,8 @@ def if_member_position(ak, decision):
     if contracts.empty or not (contracts["open_interest"] > 0).all():
         raise ValueError("IF会员持仓: incomplete CFFEX open interest")
     lead = contracts.sort_values(["open_interest", "symbol"], ascending=[False, True]).iloc[0]
-    ranks = resolve(ak, "get_cffex_rank_table")(date=stamp, vars_list=["IF"])
+    rank_table = getattr(ak, "futures_rank_table_cffex", None) or resolve(ak, "get_cffex_rank_table")
+    ranks = rank_table(date=stamp, vars_list=["IF"])
     table = (ranks or {}).get(lead["symbol"])
     if table is None:
         raise ValueError("IF会员持仓: missing CFFEX ranks for the leading contract")
