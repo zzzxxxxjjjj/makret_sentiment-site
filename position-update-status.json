@@ -1,9 +1,9 @@
 {
   "ok": false,
-  "checkedAt": "2026-12-10T05:24:18.592072+00:00",
+  "checkedAt": "2026-12-10T05:36:23.008182+00:00",
   "targetDate": "2026-12-09",
   "asOf": "2026-11-17",
   "modelVersion": "five-dimensions-v4",
-  "message": "数据获取或校验失败；已保留上一次有效结果及其实际日期。未通过校验的数据项：ETF申赎资金流。",
+  "message": "数据获取或校验失败；已保留上一次有效结果及其实际日期。未通过校验的数据项：市场换手率。",
   "errorType": "ValueError"
 }
