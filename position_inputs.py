@@ -240,6 +240,39 @@ def closes(ak, client, codes, days, minimum, *, adjusted):
     return require_tail(pd.DataFrame(prices), days, minimum, "ETF收盘价")
 
 
+TURNOVER_FILE = "position-market-turnover.json"
+
+
+def market_turnover(root, client, saved, days):
+    from ifind_market_turnover_sync import stocks
+
+    path = root / TURNOVER_FILE
+    cache = read_snapshot(root, TURNOVER_FILE).get("values", {})
+    verified = series(list(cache), list(cache.values())).combine_first(saved)
+    for day in days[-10:].difference(verified.dropna().index):
+        stamp = day.date().isoformat()
+        try:
+            _, rate, _ = stocks(client, stamp)
+            cache[stamp] = rate
+            print(f"Verified market turnover {stamp}: {rate:.8f}%", flush=True)
+        except Exception as exc:
+            print(f"Could not verify market turnover {stamp}: {type(exc).__name__}", flush=True)
+    if cache:
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps({
+            "source": "iFind dated snapshot / SH, SZ and BJ traded A-shares, equal weight (%)",
+            "values": cache,
+        }, allow_nan=False, sort_keys=True), encoding="utf-8")
+        temporary.replace(path)
+    repaired = series(list(cache), list(cache.values())).combine_first(saved).reindex(days)
+    # The turnover factor ranks valid observations. It does not use a rolling
+    # daily change, so older unrelated missing dates may be skipped.
+    history = repaired.where(np.isfinite(repaired)).dropna()
+    if len(history) < 126 or history.index[-1] != days[-1]:
+        raise ValueError("市场换手率: missing decision-session data or fewer than 126 valid observations")
+    return history
+
+
 def fetch(ak, root, etfs, indices, calendar, target, decision, *, reuse_weekly=False):
     start = (pd.Timestamp(target) - pd.Timedelta(days=1600)).date().isoformat()
     days = calendar[(calendar >= start) & (calendar <= target)]
@@ -272,7 +305,7 @@ def fetch(ak, root, etfs, indices, calendar, target, decision, *, reuse_weekly=F
     weekly_days = days[days <= decision]
     items = payload["series"]
     breadth = require_tail(points(items, "rqdata-above-ma20-breadth"), weekly_days, 1, "市场广度")
-    turnover = require_tail(points(items, "market-turnover"), weekly_days, 126, "市场换手率")
+    turnover = market_turnover(root, client, points(items, "market-turnover"), weekly_days)
     funding = require_tail(points(items, "financing-net"), weekly_days, 146, "融资净流入")
     pcr = points(read_snapshot(root, "akshare-options-pcr.json").get("series", []), "pcr-oi-sz50")
     raw_pcr = pcr.combine_first(points(items, "pcr-oi-sz50"))
