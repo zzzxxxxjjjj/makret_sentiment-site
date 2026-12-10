@@ -155,6 +155,11 @@ def pe_history(ak, client, codes, start, target):
 
 def option_iv(ak, decision, calendar, spot):
     frame = resolve(ak, "option_risk_indicator_sse")(date=decision.replace("-", ""))
+    frame = frame.rename(columns={
+        "交易日期": "TRADE_DATE", "合约编码": "SECURITY_ID",
+        "合约交易代码": "CONTRACT_ID", "合约简称": "CONTRACT_SYMBOL",
+        "隐含波动率": "IMPLC_VOLATLTY",
+    })
     point = pd.Timestamp(decision)
     choices = []
     for row in frame.itertuples(index=False):
