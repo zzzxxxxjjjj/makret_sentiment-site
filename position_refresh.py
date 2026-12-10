@@ -213,10 +213,12 @@ def main():
     checked = datetime.now(timezone.utc).isoformat()
     target = None
     try:
-        calendar = read_snapshot(ROOT, 'data-freshness.json')['tradingCalendar']
+        from public_recovery import resolve
+        published = read_snapshot(ROOT, 'data-freshness.json')['tradingCalendar']
+        history = resolve(ak, 'tool_trade_date_hist_sina')()['trade_date']
+        days = pd.DatetimeIndex(pd.to_datetime(history)).union(pd.to_datetime(published)).sort_values()
         target = os.environ.get('DAILY_TARGET_DATE') or completed_target(
-            datetime.now(ZoneInfo('Asia/Shanghai')), calendar)
-        days = pd.DatetimeIndex(pd.to_datetime(sorted(set(calendar))))
+            datetime.now(ZoneInfo('Asia/Shanghai')), days)
         if pd.Timestamp(target) not in days:
             raise ValueError('Target missing from the trading calendar')
         if days[-1].to_period('W-FRI') <= pd.Timestamp(target).to_period('W-FRI'):
@@ -250,3 +252,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+
