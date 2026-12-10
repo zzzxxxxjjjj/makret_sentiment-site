@@ -189,7 +189,13 @@ def fetch(ak, root, etfs, indices, calendar, target, decision, *, reuse_weekly=F
     start = (pd.Timestamp(target) - pd.Timedelta(days=1600)).date().isoformat()
     days = calendar[(calendar >= start) & (calendar <= target)]
     client = Client()
-    pe = require_tail(pe_history(ak, client, indices, start, target), days, 126, "指数市盈率")
+    # PE uses a rank of valid observations, not a rolling daily change.
+    pe = pe_history(ak, client, indices, start, target).reindex(days)
+    pe = pe.where(np.isfinite(pe)).dropna()
+    for session in ([target] if reuse_weekly else [target, decision]):
+        history = pe.loc[:session]
+        if len(history) < 126 or history.index[-1] != pd.Timestamp(session):
+            raise ValueError(f"指数市盈率: incomplete PE or fewer than 126 valid sessions through {session}")
     units = require_tail(etf_units(root, etfs[:5], client, start, target), days, 147, "ETF申赎资金流")
 
     prices = closes(ak, client, etfs, days, 253, adjusted=True)
@@ -218,3 +224,4 @@ def fetch(ak, root, etfs, indices, calendar, target, decision, *, reuse_weekly=F
     spot = closes(ak, client, [etf50_code], weekly_days[-1:], 1, adjusted=False)[etf50_code].iloc[-1]
     return dict(**result, breadth=breadth.tail(1), turnover=turnover, funding=funding, pcr=pcr,
                 etf50=etf50, iv=option_iv(ak, decision, calendar, spot), positions=if_member_position(ak, decision))
+
