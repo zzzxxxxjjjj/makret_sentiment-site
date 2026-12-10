@@ -1,9 +1,12 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock
 from types import SimpleNamespace
 
 import pandas as pd
 
-from position_inputs import if_member_position, option_iv, quote_field, require_tail
+from position_inputs import etf_units, if_member_position, option_iv, quote_field, require_tail
 
 
 class PositionInputsTest(unittest.TestCase):
@@ -18,6 +21,30 @@ class PositionInputsTest(unittest.TestCase):
         out = quote_field(SimpleNamespace(post=post), ["399006.XSHE"], "pe_ttm_index",
                           "2026-01-01", "2026-12-09")
         self.assertEqual(out["399006.XSHE"].loc["2026-12-09"], 26.4)
+
+    def test_etf_exchange_units_backfill_and_reuse(self):
+        days = pd.bdate_range("2026-12-07", periods=3)
+        def sh(date):
+            day = pd.Timestamp(date).date()
+            return pd.DataFrame({
+                "基金代码": ["510300", "510300"], "统计日期": [day, days[0].date()],
+                "基金份额": [123456, 1],
+            }).drop_duplicates(["基金代码", "统计日期"])
+
+        ak = SimpleNamespace(fund_etf_scale_sse=Mock(side_effect=sh),
+                             fund_scale_daily_szse=Mock(return_value=pd.DataFrame({
+                                 "日期": days, "基金代码": ["159915"] * 3, "基金份额": [105, 110, 115],
+                             })))
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            first = etf_units(ak, root, ["510300.XSHG", "159915.XSHE"], days)
+            self.assertEqual(first["510300.XSHG"].tolist(), [123456] * 3)
+            self.assertEqual(first["159915.XSHE"].tolist(), [105, 110, 115])
+            self.assertEqual(ak.fund_etf_scale_sse.call_count, 3)
+            ak.fund_scale_daily_szse.assert_called_once()
+            pd.testing.assert_frame_equal(first, etf_units(ak, root, list(first), days))
+            self.assertEqual(ak.fund_etf_scale_sse.call_count, 3)
+            ak.fund_scale_daily_szse.assert_called_once()
 
     def test_missing_sessions_do_not_get_counted(self):
         days = pd.bdate_range("2026-12-01", periods=5)
