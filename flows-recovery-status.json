@@ -1,1 +1,1 @@
-{"targetDate": "2026-12-10", "checkedAt": "2026-12-11T12:07:42.398079+08:00", "results": [{"id": "institutional-buy", "ok": true, "detail": {"asOf": "2026-12-10", "days": 1}}, {"id": "lhb-net-20d", "ok": true, "detail": {"asOf": "2026-12-10", "count": 22}}]}
+{"targetDate": "2026-12-11", "checkedAt": "2026-12-12T11:56:27.265202+08:00", "results": [{"id": "institutional-buy", "ok": true, "detail": {"asOf": "2026-12-11", "days": 1}}, {"id": "lhb-net-20d", "ok": true, "detail": {"asOf": "2026-12-11", "count": 23}}]}
