@@ -1,7 +1,7 @@
 {
-  "asOf": "2026-12-08",
-  "windowStart": "2025-12-11",
-  "windowEnd": "2026-12-11",
+  "asOf": "2026-12-09",
+  "windowStart": "2025-12-14",
+  "windowEnd": "2026-12-14",
   "series": [
     {
       "id": "equity-fund-newly-established-shares",
@@ -2431,7 +2431,7 @@
         },
         {
           "date": "2026-09-15",
-          "value": 13.71
+          "value": 21.64
         },
         {
           "date": "2026-09-16",
@@ -2542,6 +2542,10 @@
           "value": 0.11
         },
         {
+          "date": "2026-11-16",
+          "value": 0.1
+        },
+        {
           "date": "2026-11-17",
           "value": 5.61
         },
@@ -2579,7 +2583,7 @@
         },
         {
           "date": "2026-12-01",
-          "value": 2.67
+          "value": 2.92
         },
         {
           "date": "2026-12-02",
@@ -2592,10 +2596,14 @@
         {
           "date": "2026-12-08",
           "value": 0.13
+        },
+        {
+          "date": "2026-12-09",
+          "value": 0.31
         }
       ],
-      "windowStart": "2025-11-18",
-      "windowEnd": "2026-12-11",
+      "windowStart": "2025-11-19",
+      "windowEnd": "2026-12-14",
       "excludedFunds": 105,
       "incompleteDates": [
         "2023-01-18",
@@ -3133,7 +3141,7 @@
         },
         {
           "date": "2026-11-16",
-          "value": 0.23
+          "value": 0.36
         },
         {
           "date": "2026-11-20",
@@ -3146,10 +3154,14 @@
         {
           "date": "2026-11-30",
           "value": 0.21
+        },
+        {
+          "date": "2026-12-07",
+          "value": 0.31
         }
       ],
-      "windowStart": "2025-12-11",
-      "windowEnd": "2026-12-11",
+      "windowStart": "2025-12-14",
+      "windowEnd": "2026-12-14",
       "excludedFunds": 2,
       "incompleteDates": [
         "2026-04-23"
