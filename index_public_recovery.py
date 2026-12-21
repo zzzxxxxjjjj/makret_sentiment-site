@@ -166,5 +166,7 @@ def main():
  if "--daily" not in sys.argv:attempt("breadth-baostock-universe",bao)
  if "--daily" in sys.argv:
   item=next(r for r in status["results"] if r["id"]=="index-financing")
-  if not item["ok"] or any("error" in r for r in item.get("detail",[])):raise SystemExit(1)
+  # Financing detail may be unavailable while turnover is independently published.
+  # That is a complete turnover result, not a failed stage.
+  if not item["ok"] or any(not finite(r.get("amount")) or r.get("amount",0)<=0 for r in item.get("detail",[])):raise SystemExit(1)
 if __name__=="__main__":main()

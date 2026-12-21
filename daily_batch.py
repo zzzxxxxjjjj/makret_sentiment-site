@@ -25,6 +25,11 @@ def write(path, value):
     temporary.replace(path)
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+def series_current(path, ids, target):
+    payload = read(ROOT / path)
+    have = {s.get("id") for s in payload.get("series", [])
+            if any(p.get("date") == target for p in s.get("points", []))}
+    return all(item in have for item in ids)
 def run_stage(name, command, target, outputs=()):
     marker = STATE / target / (name + ".json")
     previous = read(marker)
@@ -119,8 +124,19 @@ def main():
     tasks=[task for task in tasks if task[0] not in {"macro-monthly"}]
     tasks.sort(key=lambda task: task[0] in {"etf-shares","industry-flow"})
     failures = [name for name, command, outputs in tasks if not run_stage(name, command, target, outputs)]
+    if "industry-flow" in failures and run_stage("industry-flow-ifind", ["sw_flow_ifind_refresh.py"], target, ["sw-industry-flow.json"]):
+        failures.remove("industry-flow")
     if not run_stage("ifind-market-turnover", ["ifind_market_turnover_sync.py"], target, ["akshare-public-inputs.json", "ifind-index-turnover.json"]):
         failures.append("ifind-market-turnover")
+    else:
+        index_ids = ("hs300-turnover", "csi1000-turnover", "star50-turnover")
+        public_ids = ("alla-turnover-amount", "market-turnover", "windall-turnover", "top5-concentration")
+        if "akshare-turnover" in failures and series_current("ifind-index-turnover.json", index_ids, target):
+            print("AKShare turnover covered by verified iFind fallback", flush=True)
+            failures.remove("akshare-turnover")
+        if "public" in failures and series_current("akshare-public-inputs.json", public_ids, target):
+            print("Public market metrics covered by verified iFind fallback", flush=True)
+            failures.remove("public")
     write(ROOT / "daily-update-status.json", dict(targetDate=target, ok=not failures, failedStages=failures))
     if not run_stage("page-rebuild", ["rebuild_saved_page.py", "--target", target], target, ["broad-sentiment-page-cache.json", "data-freshness.json"]):
         failures.append("page-rebuild")
