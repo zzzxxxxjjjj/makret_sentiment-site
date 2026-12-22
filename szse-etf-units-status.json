@@ -1,1 +1,1 @@
-{"targetDate": "2026-12-21", "startDate": "2026-12-18", "source": "AKShare fund_scale_daily_szse", "ok": true, "rows": 1568, "dates": ["2026-12-18", "2026-12-21"], "codes": 784, "columns": ["日期", "基金代码", "基金简称", "基金份额"]}
+{"targetDate": "2026-12-22", "startDate": "2026-12-21", "source": "AKShare fund_scale_daily_szse", "ok": true, "rows": 1566, "dates": ["2026-12-21", "2026-12-22"], "codes": 783, "columns": ["日期", "基金代码", "基金简称", "基金份额"]}
