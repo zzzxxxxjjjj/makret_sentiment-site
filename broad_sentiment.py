@@ -35,6 +35,36 @@ RQDATA_PYTHON = Path(os.environ.get("RQDATA_PYTHON", r"C:\Users\DELL\anaconda3\e
 RQDATA_REFRESH_SECONDS = int(os.environ.get("RQDATA_REFRESH_SECONDS", "1800"))
 RQDATA_REFRESH_TIMEOUT = int(os.environ.get("RQDATA_REFRESH_TIMEOUT", "45"))
 ENABLE_RQDATA_REFRESH = False  # Provider permanently retired.
+
+# Cards that were originally sourced from the retired RQData provider. They are
+# removed from the published payload at every save so a stale snapshot cannot
+# resurrect them. Any series used exclusively by these cards is dropped too.
+RQDATA_CARD_IDS = (
+    "market-turnover",
+    "top5-concentration",
+    "ma-distance",
+    "margin-financing",
+    "a-share-new-accounts",
+    "dragon-tiger-net-inflow",
+    "broad-etf-flow",
+)
+
+
+def strip_rqdata_cards(payload):
+    """Return the payload without retired RQData cards and their exclusive series."""
+    if not isinstance(payload, dict):
+        return payload
+    cards = payload.get("cards")
+    if not isinstance(cards, list):
+        return payload
+    kept_cards = [c for c in cards if c.get("id") not in RQDATA_CARD_IDS]
+    removed = len(cards) - len(kept_cards)
+    if removed:
+        payload = dict(payload)
+        payload["cards"] = kept_cards
+        payload["availableCount"] = sum(1 for c in kept_cards if c.get("status") == "available")
+        payload["missingCount"] = sum(1 for c in kept_cards if c.get("status") != "available")
+    return payload
 NODE_EXE = Path(
     os.environ.get(
         "NODE_EXE",
@@ -98,6 +128,7 @@ def load_stale_page_cache(signature=None):
 
 
 def save_page_cache(payload):
+    payload = strip_rqdata_cards(payload)
     try:
         temporary = PAYLOAD_CACHE.with_suffix(".tmp")
         temporary.write_text(

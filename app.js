@@ -12,8 +12,8 @@ const MA=(color,alpha)=>window.msAlpha?window.msAlpha(color,alpha):color;
 function renderCards(cards){
   const visible=cards.filter(card=>!['sentiment-cycle','breadth-sentiment'].includes(card.id));
   const groups={
-    momentum:['market-turnover','top5-concentration'],
-    funds:['margin-financing','institutional-net-buy','stock-fund-position','broad-etf-flow','equity-fund-newly-established-shares']
+    momentum:[],
+    funds:['institutional-net-buy','stock-fund-position','equity-fund-newly-established-shares']
   };
   const renderGroup=(ids,startIndex)=>ids.map(id=>visible.find(card=>card.id===id)).filter(Boolean).map((card,index)=>{
     const hiddenFundLabels=new Set(['等权均值','有效样本']);
@@ -107,7 +107,7 @@ const comparisonGroups={
   sentiment:[
     {key:'sentiment',label:'短期情绪指标',unit:'分',description:'左轴为0–100短期情绪指标；右轴可叠加宽基指数，指数按当前区间起点归一至100。',sentiment:true},
     {key:'medium-term-sentiment',label:'中期情绪指标',unit:'分',description:'ERP、股债收益差、股债位置差、融资活跃度、20日融资净流入、60日融资余额变化、60日市场广度确认七项子指标等权平均',score:true,plainDescription:true},
-    {key:'market-turnover',label:'全A等权换手率（RQData）',unit:'%'},
+    {key:'market-turnover',label:'全A等权换手率',unit:'%'},
     {key:'hs300-turnover',label:'沪深300换手率',unit:'%'},
     {key:'csi1000-turnover',label:'中证1000换手率',unit:'%'},
     {key:'star50-turnover',label:'科创50换手率',unit:'%'}
