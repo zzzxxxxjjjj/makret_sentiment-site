@@ -7,9 +7,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
-from retired_provider import client as rq
+from retired_provider import client as rq, unavailable as initialize_rqdata, safe_error
 
-from rqdata_connection import initialize_rqdata, safe_error
 from rqdata_trading_day import CHINA_TIME, completed_trading_date
 
 BASE_DIR = Path(__file__).resolve().parent

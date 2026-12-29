@@ -33,8 +33,6 @@ RQDATA_PYTHON = Path(os.environ.get(
 DAILY_UPDATE_SCRIPTS = (
     ("宽基情绪", "rqdata_refresh.py", ("--output", "rqdata-broad-sentiment.json")),
     ("市场广度", "rqdata_breadth_refresh.py", ("--output", "rqdata-breadth-sentiment.json", "--start", "2018-01-01")),
-    ("行业情绪", "rqdata_industry_refresh.py", ("--output", "rqdata-industry-sentiment.json")),
-    ("基金仓位", "rqdata_fund_position_refresh.py", ("--output", "rqdata-fund-stock-position-history.json", "--start", "2021-07-01")),
     ("公募基金超配", "rqdata_fund_exposure_refresh.py", ("--output", "rqdata-fund-exposure.json")),
     ("宏观跟踪", "macro_tracking_refresh.py", ("--output", "macro-tracking.json", "--refresh-excel")),
 )

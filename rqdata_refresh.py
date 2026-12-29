@@ -8,9 +8,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
-from retired_provider import client as rq
+from retired_provider import client as rq, unavailable as initialize_rqdata
 
-from rqdata_connection import initialize_rqdata
 from rqdata_institutional_flow import fetch_institutional_buy, SERIES_IDS as INSTITUTIONAL_SERIES_IDS
 from rqdata_trading_day import completed_trading_date as shared_completed_trading_date
 
@@ -1251,7 +1250,7 @@ def main():
     try:
         institutional, institutional_series = fetch_institutional_buy(rq, as_of, previous)
     except Exception as exc:
-        from rqdata_connection import safe_error
+        from retired_provider import safe_error
         print(f"Institutional buying refresh failed; keeping prior history: {safe_error(exc)}")
         institutional = {k: v for k, v in previous.items() if k.startswith('institutionalBuy')}
         institutional_series = [s for s in previous.get('series', []) if s.get('id') in INSTITUTIONAL_SERIES_IDS]

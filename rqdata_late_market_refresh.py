@@ -9,7 +9,7 @@ from pathlib import Path
 
 from retired_provider import client as rq
 from market_data_sync import merge_points
-from rqdata_connection import initialize_rqdata, safe_error
+from retired_provider import unavailable as initialize_rqdata, safe_error
 from rqdata_trading_day import completed_trading_date
 from rqdata_refresh import (fetch_financing, fetch_index_ma_history, fetch_land_connect_flow, fetch_etf_flows,
                             build_index_financing_activity_series, build_index_turnover_series, recent_trading_dates,

@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from retired_provider import client as rq
 
-from rqdata_connection import initialize_rqdata
+from retired_provider import unavailable as initialize_rqdata
 from rqdata_trading_day import completed_trading_date
 
 from breadth_phase import apply_optimized_phases

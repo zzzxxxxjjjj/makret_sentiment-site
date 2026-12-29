@@ -33,8 +33,7 @@ def build_snapshot(frame, sessions):
 def main():
     import warnings
     warnings.filterwarnings('ignore',message='Your account will be expired')
-    from retired_provider import client as rq
-    from rqdata_connection import initialize_rqdata
+    from retired_provider import client as rq, unavailable as initialize_rqdata
     from rqdata_trading_day import completed_trading_date
     initialize_rqdata()
     target=completed_trading_date(rq)
@@ -57,5 +56,5 @@ def main():
 if __name__=='__main__':
     try:main()
     except Exception as exc:
-        from rqdata_connection import safe_error
+        from retired_provider import safe_error
         raise SystemExit('Factor returns refresh failed: '+safe_error(exc))
