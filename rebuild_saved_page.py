@@ -128,6 +128,22 @@ def main():
             if item.get("points"):
                 last = item["points"][-1]
                 card.update(value=last["value"], asOf=last["date"])
+    # The headline data date must reflect the newest observation actually
+    # published in this payload. A saved snapshot can carry an asOf from a
+    # retired provider; inheriting it makes the header lag weeks behind the data.
+    as_of_candidates = [
+        card.get("asOf") for card in payload.get("cards", [])
+        if card.get("status") == "available" and isinstance(card.get("asOf"), str)
+    ]
+    cycle_info = payload.get("cycleComparison") or {}
+    if isinstance(cycle_info.get("asOf"), str):
+        as_of_candidates.append(cycle_info["asOf"])
+    for item in payload.get("series", []):
+        last_date = max((p.get("date", "") for p in (item.get("points") or [])), default="")
+        if last_date:
+            as_of_candidates.append(last_date)
+    as_of_candidates = [d for d in as_of_candidates if d and (not target or d <= target)]
+    payload["asOf"] = max(as_of_candidates, default=payload.get("asOf"))
     broad.ENABLE_RQDATA_REFRESH = False
     broad.save_page_cache(payload)
     state = read(BASE, "daily-update-status.json")
