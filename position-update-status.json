@@ -1,9 +1,7 @@
 {
-  "ok": false,
-  "checkedAt": "2026-12-29T04:23:11.468807+00:00",
-  "targetDate": "2026-12-28",
-  "asOf": "2026-12-17",
-  "modelVersion": "five-dimensions-v4",
-  "message": "数据获取或校验失败；已保留上一次有效结果及其实际日期。未通过校验的数据项：指数市盈率。",
-  "errorType": "ValueError"
+  "ok": true,
+  "checkedAt": "2026-12-29T18:16:12.937733+00:00",
+  "targetDate": "2026-12-29",
+  "asOf": "2026-12-29",
+  "modelVersion": "five-dimensions-v4"
 }
