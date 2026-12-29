@@ -14,9 +14,19 @@
 .crowding-panel{margin-top:18px}
 .valuation-panel{margin-top:18px}
 .valuation-asof{align-self:flex-start;color:var(--muted);font-size:11px}
-.valuation-chart-wrap{height:390px;position:relative;margin-top:8px}
+.valuation-chart-wrap{height:430px;position:relative;margin-top:8px}
 .valuation-chart-wrap canvas{width:100%;height:100%}
 .valuation-tooltip{display:none;position:absolute;z-index:5;pointer-events:none;min-width:180px;padding:10px 12px;border:1px solid var(--line-soft);border-radius:8px;background:var(--tooltip-bg);box-shadow:0 14px 38px rgba(0,0,0,.35);color:var(--text);font-size:11px;line-height:1.7}
+.valuation-tooltip:not([hidden]){display:block}
+.valuation-legend{display:flex;align-items:center;gap:16px;flex-wrap:wrap;color:var(--muted);font-size:10px;margin-bottom:6px}
+.valuation-legend span{display:inline-flex;align-items:center;gap:6px}
+.valuation-legend i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.valuation-legend .pb-low{background:var(--accent)}
+.valuation-legend .pb-mid{background:var(--amber)}
+.valuation-legend .pb-high{background:var(--red)}
+.valuation-chart-wrap .empty-state:not([hidden]){display:grid}
+.valuation-chart-wrap canvas{display:block}
+@media(max-width:760px){.valuation-chart-wrap{height:310px}}
 .valuation-tooltip strong,.valuation-tooltip span{display:block}
 .valuation-tooltip strong{font-size:13px;margin-bottom:5px;color:var(--text)}
 .valuation-tooltip em{float:right;font-style:normal;color:var(--accent)}
