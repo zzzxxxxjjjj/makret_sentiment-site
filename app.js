@@ -12,7 +12,7 @@ const MA=(color,alpha)=>window.msAlpha?window.msAlpha(color,alpha):color;
 function renderCards(cards){
   const visible=cards.filter(card=>!['sentiment-cycle','breadth-sentiment'].includes(card.id));
   const groups={
-    momentum:[],
+    momentum:['medium-term-sentiment'],
     funds:['institutional-net-buy','stock-fund-position','equity-fund-newly-established-shares']
   };
   const renderGroup=(ids,startIndex)=>ids.map(id=>visible.find(card=>card.id===id)).filter(Boolean).map((card,index)=>{
@@ -94,6 +94,7 @@ function withAmountBands(series){
 }
 
 const chartDefinitions=[
+  {group:'momentum',key:'mediumSentiment',title:'中期情绪指标',description:'ERP、股债收益差、股债位置差、融资活跃度、20日融资净流入、60日融资余额变化、60日市场广度确认七项子指标等权平均；0–100分',series:['medium-term-sentiment'],card:'medium-term-sentiment',colors:['#f5bd5c'],unit:'分',type:'line',snapshotDomain:[0,100]},
   {group:'momentum',key:'indexTurnover',title:'宽基指数换手率',description:'与市场情绪指标使用同一换手率序列，单位%',series:['market-turnover','hs300-turnover','csi1000-turnover','star50-turnover'],seriesLabels:['中证全指','上证50','沪深300','中证1000','科创50'],colors:['#46d6b2','#5aa7ff','#9d8cff','#f5bd5c'],unit:'%',type:'line'},
   {group:'momentum',key:'marketAmount',title:'两市成交额',description:'中证全指口径全A成交额；120个交易日均线及滚动标准差（总体）',series:['alla-turnover-amount',...amountBandLines.map(line=>line.key)],colors:['#46d6b2',...amountBandLines.map(line=>line.color)],dashes:[false,...amountBandLines.map(line=>line.dashed)],unit:'万亿元',type:'line',valueDivisor:10000,currentMetrics:[{series:'alla-turnover-amount',label:'两市成交额',unit:'万亿元',valueDivisor:10000}]},
   {group:'momentum',key:'concentration',title:'成交额拥挤度',description:'成交额前5%个股占全市场成交额比例；分位按近5个自然年滚动计算',series:['top5-concentration'],card:'top5-concentration',colors:['#f5bd5c'],unit:'%',type:'line',snapshotDomain:[0,100]},
